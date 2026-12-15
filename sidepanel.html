@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cargador KrediYA - Julián</title>
+    <style>
+      :root {
+        --bg: #121212;
+        --card: #1e1e1e;
+        --border: #333;
+        --text: #f1f1f1;
+        --muted: #aaa;
+        --accent: #f5b400;
+        --accent-text: #111;
+        --secondary: #2b2b2b;
+        --instant: #1f6feb;
+        --instant-hover: #2b7cff;
+      }
+      body {
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        margin: 0;
+        padding: 12px;
+        font-size: 13px;
+      }
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 15px;
+      }
+      .badge {
+        background: #262626;
+        border: 1px solid var(--border);
+        color: var(--accent);
+        padding: 2px 7px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        margin-bottom: 10px;
+      }
+      label {
+        display: block;
+        margin-top: 8px;
+        margin-bottom: 4px;
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      label:first-child {
+        margin-top: 0;
+      }
+      input,
+      select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #161616;
+        color: var(--text);
+        font-size: 13px;
+      }
+      input:focus,
+      select:focus {
+        outline: 1px solid var(--accent);
+        border-color: var(--accent);
+      }
+      .btn {
+        width: 100%;
+        padding: 9px;
+        border: none;
+        border-radius: 6px;
+        font-weight: 700;
+        cursor: pointer;
+        font-size: 13px;
+        margin-top: 8px;
+      }
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .btn-extract {
+        background: var(--secondary);
+        color: var(--text);
+        border: 1px solid var(--border);
+        margin-top: 0;
+      }
+      .btn-extract:hover:not(:disabled) {
+        background: #383838;
+      }
+      .btn-instant {
+        background: var(--instant);
+        color: #fff;
+        margin-top: 6px;
+      }
+      .btn-instant:hover:not(:disabled) {
+        background: var(--instant-hover);
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: var(--accent-text);
+      }
+      .btn-primary:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+      .btn-clear {
+        background: transparent;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        font-weight: 500;
+      }
+      #status {
+        margin: 8px 0;
+        font-size: 12px;
+        color: var(--muted);
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h3>KrediYA IT</h3>
+      <span class="badge">Julian Quinche</span>
+    </div>
+
+    <button id="btn-extraer" class="btn btn-extract">
+      1. Capturar desde WhatsApp Web
+    </button>
+    <button id="btn-inmediato" class="btn btn-instant">
+      ⚡ Capturar y cargar de inmediato
+    </button>
+    <div id="status">Selecciona un mensaje en WhatsApp y pulsa capturar.</div>
+
+    <div class="card">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+        <div>
+          <label for="pais" style="margin-top: 0">País *</label>
+          <select id="pais">
+            <option value="Colombia">Colombia</option>
+            <option value="Argentina">Argentina</option>
+            <option value="Ecuador">Ecuador</option>
+          </select>
+        </div>
+        <div>
+          <label for="tiempo" style="margin-top: 0">Tiempo *</label>
+          <select id="tiempo">
+            <option value="3 a 5 Minutos">3 a 5 Minutos</option>
+            <option value="8 minutos">8 minutos</option>
+            <option value="10 a 20 Minutos">10 a 20 Minutos</option>
+            <option value="30 Minutos">30 Minutos</option>
+            <option value="1 Hora">1 Hora</option>
+            <option value="2 horas">2 horas</option>
+            <option value="3 horas">3 horas</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="cedula">Cédula del cliente</label>
+      <input id="cedula" type="text" placeholder="Ej. 1193063547" />
+
+      <label for="requerimiento">Requerimiento</label>
+      <select id="requerimiento">
+        <option value="">-- Elegir --</option>
+        <option value="Desbloqueo">Desbloqueo</option>
+        <option value="Cambio De Numero">Cambio De Numero</option>
+        <option value="Calendario De Pagos">Calendario De Pagos</option>
+        <option value="Estado de cuenta">Estado de cuenta</option>
+        <option value="Paz y salvo">Paz y salvo</option>
+        <option value="Pago total Anticipado">Pago total Anticipado</option>
+        <option value="Cambio de Imei y enrolamiento">
+          Cambio de Imei y enrolamiento
+        </option>
+        <option value="Acuerdo de pago">Acuerdo de pago</option>
+        <option value="Bloqueo por robo/perdida">
+          Bloqueo por robo/perdida
+        </option>
+        <option value="Registro de pago">Registro de pago</option>
+        <option value="Formateos">Formateos</option>
+        <option value="Código OTP">Código OTP</option>
+        <option value="Consulta Cambio Por Garantía">
+          Consulta Cambio Por Garantía
+        </option>
+        <option value="Soporte de venta (Plataforma)">
+          Soporte de venta (Plataforma)
+        </option>
+        <option value="Recompra">Recompra</option>
+        <option value="Cargue Éxito">Cargue Éxito</option>
+        <option value="Soporte enrolamiento Laptop">
+          Soporte enrolamiento Laptop
+        </option>
+        <option value="Revision de credito">Revision de credito</option>
+        <option value="Numero De Cliente y Contrato">
+          Numero De Cliente y Contrato
+        </option>
+        <option value="Soporte de ventas (Enrolamiento)">
+          Soporte de ventas (Enrolamiento)
+        </option>
+        <option value="Prorroga Otorgada">Prorroga Otorgada</option>
+        <option value="Prorroga Rechazada">Prorroga Rechazada</option>
+        <option value="Devoluciones">Devoluciones</option>
+        <option value="Eliminación de Equipos">Eliminación de Equipos</option>
+        <option value="Actualización de datos">Actualización de datos</option>
+        <option value="Error Registro KrdYA">Error Registro KrdYA</option>
+        <option value="Venta Manual Claro">Venta Manual Claro</option>
+        <option value="Apoyo PQR">Apoyo PQR</option>
+      </select>
+
+      <label for="tienda">Tienda</label>
+      <input id="tienda" type="text" placeholder="Ej. Claro / Éxito / WOM" />
+    </div>
+
+    <button id="btn-cargar" class="btn btn-primary">
+      2. Cargar en formulario (sin enviar)
+    </button>
+    <button id="btn-limpiar" class="btn btn-clear">Limpiar caso actual</button>
+
+    <details style="margin-top: 10px; font-size: 12px; color: #aaa">
+      <summary style="cursor: pointer">Configurar IA (Gemini API Key)</summary>
+      <div style="margin-top: 6px">
+        <input id="api-key" type="password" placeholder="Pega tu clave aquí" />
+      </div>
+    </details>
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>
