@@ -24,7 +24,7 @@ const SUPABASE_SERVICE_ROLE_KEY = (
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.error(
-    "[Supabase] Configuración incompleta en backend/.env:",
+    "[Supabase] Configuración incompleta en variables de entorno:",
     !SUPABASE_URL ? "falta SUPABASE_URL" : "",
     !SUPABASE_SERVICE_ROLE_KEY ? "falta SUPABASE_SERVICE_ROLE_KEY" : "",
   );
@@ -54,11 +54,21 @@ app.use(
       }
       return callback(new Error("Origen no permitido por CORS"));
     },
-    methods: ["GET", "POST", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 app.use(express.json({ limit: "12mb" }));
+
+function ensureSupabaseClient(res) {
+  if (!supabase) {
+    res.status(500).json({
+      error: "Configuración de Supabase incompleta en el servidor",
+    });
+    return false;
+  }
+  return true;
+}
 
 async function uploadImageToStorage(imageDataUrl, folder = "cases") {
   const { mimeType, data } = parseImageDataUrl(imageDataUrl);
@@ -108,13 +118,11 @@ async function authenticateWorkspace(req, res, next) {
     return res.status(401).json({ error: "Token Bearer requerido" });
   }
 
-  if (!supabase) {
+  if (!ensureSupabaseClient(res)) {
     console.error(
       "[Auth] Cliente Supabase no inicializado (faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY).",
     );
-    return res.status(500).json({
-      error: "Configuración de Supabase incompleta en el servidor",
-    });
+    return;
   }
 
   try {
@@ -164,7 +172,7 @@ async function authenticateWorkspace(req, res, next) {
       const isNetErr = /fetch failed|enotfound|econnrefused|network/i.test(msg);
       if (isApiKeyErr) {
         console.error(
-          "[Auth/Supabase] Error de clave API (revisar SUPABASE_SERVICE_ROLE_KEY en backend/.env).",
+          "[Auth/Supabase] Error de clave API (revisar SUPABASE_SERVICE_ROLE_KEY).",
         );
       } else if (isNetErr) {
         console.error(
@@ -176,15 +184,10 @@ async function authenticateWorkspace(req, res, next) {
       throw new Error(`Error consultando b2b_users: ${msg}`);
     }
 
-    if (!user) {
-      console.warn(`[Auth] Usuario no listado en b2b_users: ${email}`);
-      return res.status(403).json({
-        error: "Usuario no autorizado o inactivo en la lista blanca B2B",
-      });
-    }
-
-    if (user.active !== true) {
-      console.warn(`[Auth] Usuario inactivo en b2b_users: ${email}`);
+    if (!user || user.active !== true) {
+      console.warn(
+        `[Auth] Usuario no autorizado o inactivo en b2b_users: ${email}`,
+      );
       return res.status(403).json({
         error: "Usuario no autorizado o inactivo en la lista blanca B2B",
       });
@@ -214,6 +217,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.post("/api/cases/query", authenticateWorkspace, async (req, res) => {
+  if (!ensureSupabaseClient(res)) return;
   try {
     const { image } = req.body || {};
     if (!image) {
@@ -253,6 +257,7 @@ app.post("/api/cases/query", authenticateWorkspace, async (req, res) => {
 });
 
 app.post("/api/cases/feedback", authenticateWorkspace, async (req, res) => {
+  if (!ensureSupabaseClient(res)) return;
   try {
     const {
       logId = null,
@@ -349,6 +354,7 @@ app.get(
   authenticateWorkspace,
   requireAdmin,
   async (_req, res) => {
+    if (!ensureSupabaseClient(res)) return;
     try {
       const { data, error } = await supabase
         .from("b2b_support_cases")
@@ -372,6 +378,7 @@ app.post(
   authenticateWorkspace,
   requireAdmin,
   async (req, res) => {
+    if (!ensureSupabaseClient(res)) return;
     let uploadedStoragePath = null;
     try {
       const { titulo, procedimiento, image } = req.body || {};
@@ -432,6 +439,7 @@ app.put(
   authenticateWorkspace,
   requireAdmin,
   async (req, res) => {
+    if (!ensureSupabaseClient(res)) return;
     try {
       const { id } = req.params;
       const { titulo, procedimiento, estado, image } = req.body || {};
@@ -489,6 +497,7 @@ app.delete(
   authenticateWorkspace,
   requireAdmin,
   async (req, res) => {
+    if (!ensureSupabaseClient(res)) return;
     try {
       const { id } = req.params;
       const { data: existing, error: fetchError } = await supabase
