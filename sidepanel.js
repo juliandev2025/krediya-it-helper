@@ -24,6 +24,30 @@ const els = {
   btnCropConfirm: document.getElementById("btn-crop-confirm"),
   btnCropCancel: document.getElementById("btn-crop-cancel"),
   adminSection: document.getElementById("admin-section"),
+  authGate: document.getElementById("auth-gate"),
+  appContent: document.getElementById("app-content"),
+  btnLoginGoogle: document.getElementById("btn-login-google"),
+  btnLogout: document.getElementById("btn-logout"),
+  authError: document.getElementById("auth-error"),
+  userMeta: document.getElementById("user-meta"),
+  userName: document.getElementById("user-name"),
+  userEmail: document.getElementById("user-email"),
+  userRoleBadge: document.getElementById("user-role-badge"),
+  btnQueryCase: document.getElementById("btn-query-case"),
+  queryResultCard: document.getElementById("query-result-card"),
+  queryResultTitle: document.getElementById("query-result-title"),
+  queryResultMeta: document.getElementById("query-result-meta"),
+  queryResultBody: document.getElementById("query-result-body"),
+  btnFeedbackUp: document.getElementById("btn-feedback-up"),
+  btnFeedbackDown: document.getElementById("btn-feedback-down"),
+  queryFeedbackStatus: document.getElementById("query-feedback-status"),
+  btnAdminModal: document.getElementById("btn-admin-modal"),
+  adminCaseModal: document.getElementById("admin-case-modal"),
+  adminCaseTitle: document.getElementById("admin-case-title"),
+  adminCaseProcedure: document.getElementById("admin-case-procedure"),
+  adminCaseStatus: document.getElementById("admin-case-status"),
+  btnAdminSave: document.getElementById("btn-admin-save"),
+  btnAdminCancel: document.getElementById("btn-admin-cancel"),
 };
 
 const COUNTER_STORAGE_KEY = "krediya_case_counter";
@@ -180,7 +204,7 @@ els.btnResetTotal?.addEventListener("click", async () => {
 function extractCedula(text) {
   if (!text) return "";
 
-  const withoutImeis = text.replace(/\b\d{15}\b/g, " ");
+  const withoutImeis = text.replace(/\b\d{14,16}\b/g, " ");
 
   const explicitMatch = withoutImeis.match(
     /(?:c\.?c\.?|c[eé]dula|dni|documento|doc)[\s.:#-]*(\d{6,11})\b/i,
@@ -400,9 +424,11 @@ async function captureFromWhatsapp() {
     return false;
   }
 
-  const primary = res.primaryText || "";
+  const primary = res.selectedText || res.primaryText || "";
   const context = res.contextText || "";
   const fullContext = `${primary}\n${context}`;
+  const isUserSelection = res.source === "seleccion_usuario";
+  const localExtracted = res.extracted || {};
 
   if (!fullContext.trim()) {
     setStatus("Abre un chat o selecciona el mensaje del caso.");
@@ -423,34 +449,60 @@ async function captureFromWhatsapp() {
         context,
       );
 
-      if (els.cedula) els.cedula.value = aiResult.cedula || "";
+      const finalCedula =
+        aiResult.cedula ||
+        (isUserSelection ? localExtracted.cedula : "") ||
+        extractCedula(primary) ||
+        "";
+      if (els.cedula) els.cedula.value = finalCedula;
+
       if (aiResult.pais && els.pais) els.pais.value = aiResult.pais;
-      if (
+
+      const aiReq =
         aiResult.requerimiento &&
-        VALID_REQUERIMIENTOS.includes(aiResult.requerimiento) &&
-        els.requerimiento
-      ) {
-        els.requerimiento.value = aiResult.requerimiento;
+        VALID_REQUERIMIENTOS.includes(aiResult.requerimiento)
+          ? aiResult.requerimiento
+          : "";
+      const finalReq =
+        aiReq ||
+        localExtracted.requerimientoHint ||
+        detectRequerimiento(primary) ||
+        "";
+      if (finalReq && els.requerimiento) {
+        els.requerimiento.value = finalReq;
       }
 
-      setStatus(`IA completó el caso (${res.chatTitle || "chat"}).`);
+      const imeiNote = localExtracted.imei
+        ? ` | IMEI: ${localExtracted.imei}`
+        : "";
+      setStatus(`IA completó el caso (${res.chatTitle || "chat"})${imeiNote}.`);
       return true;
     } catch (aiErr) {
       console.warn("Fallo IA, usando detector local:", aiErr);
     }
   }
 
-  const cedula = extractCedula(primary) || extractCedula(context);
+  const cedula =
+    localExtracted.cedula ||
+    extractCedula(primary) ||
+    (isUserSelection ? "" : extractCedula(context));
   const pais = detectPais(res.chatTitle, fullContext);
-  const req = detectRequerimiento(primary) || detectRequerimiento(fullContext);
+  const req =
+    detectRequerimiento(primary) ||
+    localExtracted.requerimientoHint ||
+    (isUserSelection ? "" : detectRequerimiento(fullContext));
 
   if (els.cedula) els.cedula.value = cedula;
   if (pais && els.pais) els.pais.value = pais;
   if (req && els.requerimiento) els.requerimiento.value = req;
 
-  const origen =
-    res.source === "hilo_contextual" ? "hilo del caso" : "últimos mensajes";
-  setStatus(`Capturado desde ${origen} (${res.chatTitle || "chat"}).`);
+  const origen = isUserSelection
+    ? "selección del asesor"
+    : res.source === "hilo_contextual"
+      ? "hilo del caso"
+      : "últimos mensajes";
+  const imeiNote = localExtracted.imei ? ` | IMEI: ${localExtracted.imei}` : "";
+  setStatus(`Capturado desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`);
   return true;
 }
 
@@ -516,9 +568,22 @@ els.btnLimpiar?.addEventListener("click", () => {
 const MAX_CAPTURE_WIDTH = 1280;
 const WEBP_QUALITY = 0.85;
 let currentErrorCaptureWebP = null;
+let lastQueryResult = null;
+
+function resetQueryResult() {
+  lastQueryResult = null;
+  if (els.queryResultCard) els.queryResultCard.hidden = true;
+  if (els.queryResultTitle) els.queryResultTitle.textContent = "";
+  if (els.queryResultMeta) els.queryResultMeta.textContent = "";
+  if (els.queryResultBody) els.queryResultBody.textContent = "";
+  if (els.queryFeedbackStatus) els.queryFeedbackStatus.textContent = "";
+  if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = false;
+  if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = false;
+}
 
 function setErrorCapture(dataUrl, label = "Listo (Ctrl+V para reemplazar)") {
   currentErrorCaptureWebP = dataUrl;
+  resetQueryResult();
   if (els.errorCaptureImg) els.errorCaptureImg.src = dataUrl;
   if (els.errorCaptureInfo) els.errorCaptureInfo.textContent = label;
   els.errorCapturePreview?.classList.add("visible");
@@ -526,6 +591,7 @@ function setErrorCapture(dataUrl, label = "Listo (Ctrl+V para reemplazar)") {
 
 function clearErrorCapture() {
   currentErrorCaptureWebP = null;
+  resetQueryResult();
   if (els.errorCaptureImg) els.errorCaptureImg.removeAttribute("src");
   els.errorCapturePreview?.classList.remove("visible");
 }
@@ -705,13 +771,273 @@ els.btnCapturarError?.addEventListener("click", async () => {
   }
 });
 
-// --- Vista condicional según rol ---
-function renderAdminView(user) {
-  if (!els.adminSection) return;
-  els.adminSection.hidden = user?.role !== "Administrador";
+// --- Autenticación y vista condicional según rol ---
+function showAuthError(message) {
+  if (!els.authError) return;
+  els.authError.textContent = message || "";
+  els.authError.hidden = !message;
 }
 
-chrome.storage.local
-  .get("krediya_user")
-  .then((res) => renderAdminView(res.krediya_user))
-  .catch(() => renderAdminView(null));
+function renderAuthState(user) {
+  const isLoggedIn = Boolean(user && user.email);
+  if (els.authGate) els.authGate.hidden = isLoggedIn;
+  if (els.appContent) els.appContent.hidden = !isLoggedIn;
+  if (els.userMeta) els.userMeta.hidden = !isLoggedIn;
+  if (els.userEmail) {
+    els.userEmail.hidden = !isLoggedIn;
+    els.userEmail.textContent = user?.email || "";
+  }
+  if (els.userName) {
+    els.userName.textContent = user?.name || user?.formLabel || "";
+  }
+  if (els.userRoleBadge) {
+    els.userRoleBadge.textContent =
+      user?.role === "Administrador" ? "Administrador" : "Asesor B2B";
+  }
+  if (els.adminSection) {
+    els.adminSection.hidden = user?.role !== "Administrador";
+  }
+}
+
+async function initAuthSession() {
+  try {
+    const user = await sendBackendMessage("AUTH_GET_SESSION");
+    renderAuthState(user);
+  } catch {
+    renderAuthState(null);
+  }
+}
+
+els.btnLoginGoogle?.addEventListener("click", async () => {
+  showAuthError("");
+  els.btnLoginGoogle.disabled = true;
+  try {
+    const user = await sendBackendMessage("AUTH_LOGIN");
+    renderAuthState(user);
+  } catch (err) {
+    renderAuthState(null);
+    showAuthError(err.message || "No se pudo iniciar sesión.");
+  } finally {
+    els.btnLoginGoogle.disabled = false;
+  }
+});
+
+els.btnLogout?.addEventListener("click", async () => {
+  try {
+    await sendBackendMessage("AUTH_LOGOUT");
+  } finally {
+    showAuthError("");
+    renderAuthState(null);
+  }
+});
+
+initAuthSession();
+
+// --- Conexión con backend vía background.js ---
+function sendBackendMessage(type, payload) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ type, payload }, (res) => {
+      if (chrome.runtime.lastError) {
+        return reject(new Error(chrome.runtime.lastError.message));
+      }
+      if (!res?.ok) {
+        return reject(
+          new Error(res?.error || "Error en comunicación con backend"),
+        );
+      }
+      resolve(res.data);
+    });
+  });
+}
+
+async function queryCase(image) {
+  return sendBackendMessage("QUERY_CASE_BY_IMAGE", { image });
+}
+
+async function sendFeedback({
+  logId = null,
+  caseId = null,
+  helpful,
+  util,
+  image = null,
+  extractedJson = null,
+  comentario = null,
+  needsReview = false,
+}) {
+  const resolvedHelpful = typeof helpful === "boolean" ? helpful : util;
+  return sendBackendMessage("SEND_CASE_FEEDBACK", {
+    logId,
+    caseId,
+    helpful: resolvedHelpful,
+    util: resolvedHelpful,
+    image,
+    extractedJson,
+    comentario,
+    needsReview,
+  });
+}
+
+async function createCase({ titulo, procedimiento, image }) {
+  return sendBackendMessage("CREATE_CASE", {
+    titulo,
+    procedimiento,
+    image,
+  });
+}
+
+const queryCaseByImage = queryCase;
+const sendCaseFeedback = sendFeedback;
+const createSupportCase = createCase;
+
+function renderQueryResult(result) {
+  lastQueryResult = result;
+  if (!els.queryResultCard) return;
+
+  els.queryResultCard.hidden = false;
+  if (els.queryFeedbackStatus) els.queryFeedbackStatus.textContent = "";
+  if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = !result.match;
+  if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = false;
+
+  if (result.match) {
+    if (els.queryResultTitle) {
+      els.queryResultTitle.textContent = result.titulo || "Caso encontrado";
+    }
+    if (els.queryResultMeta) {
+      const pct = Math.round((result.confidence ?? 0.9) * 100);
+      els.queryResultMeta.textContent = `${pct}%`;
+    }
+    if (els.queryResultBody) {
+      els.queryResultBody.textContent = result.procedimiento || "";
+    }
+    if (els.btnFeedbackDown) {
+      els.btnFeedbackDown.textContent = "👎 No sirvió";
+    }
+  } else {
+    if (els.queryResultTitle) {
+      els.queryResultTitle.textContent = "Sin coincidencia";
+    }
+    if (els.queryResultMeta) {
+      els.queryResultMeta.textContent = result.reason || "SIN_COINCIDENCIA";
+    }
+    if (els.queryResultBody) {
+      els.queryResultBody.textContent =
+        "No se encontró un caso confirmado para esta captura. Puedes enviarla a revisión.";
+    }
+    if (els.btnFeedbackDown) {
+      els.btnFeedbackDown.textContent = "👎 Solicitar revisión";
+    }
+  }
+}
+
+els.btnQueryCase?.addEventListener("click", async () => {
+  if (!currentErrorCaptureWebP) {
+    setStatus("Captura o pega una imagen primero.");
+    return;
+  }
+
+  try {
+    els.btnQueryCase.disabled = true;
+    setStatus("Analizando captura con IA (3 etapas)...");
+    const result = await queryCase(currentErrorCaptureWebP);
+    renderQueryResult(result);
+    setStatus(
+      result.match
+        ? `Solución encontrada: ${result.titulo}`
+        : "Sin coincidencia confirmada.",
+    );
+  } catch (err) {
+    setStatus(`Error al consultar: ${err.message}`);
+  } finally {
+    els.btnQueryCase.disabled = false;
+  }
+});
+
+async function handleFeedbackClick(helpful) {
+  if (!lastQueryResult) return;
+  try {
+    if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = true;
+    if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = true;
+    if (els.queryFeedbackStatus) {
+      els.queryFeedbackStatus.textContent = "Enviando...";
+    }
+
+    const needsReview = !helpful;
+    await sendFeedback({
+      logId: lastQueryResult.logId ?? null,
+      caseId: lastQueryResult.caseId ?? null,
+      helpful,
+      image: needsReview ? currentErrorCaptureWebP : null,
+      extractedJson: lastQueryResult.extracted ?? null,
+      needsReview,
+    });
+
+    if (els.queryFeedbackStatus) {
+      els.queryFeedbackStatus.textContent = helpful
+        ? "Gracias por confirmar."
+        : "Enviado a revisión.";
+    }
+  } catch (err) {
+    if (els.queryFeedbackStatus) {
+      els.queryFeedbackStatus.textContent = `Error: ${err.message}`;
+    }
+    if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = !lastQueryResult.match;
+    if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = false;
+  }
+}
+
+els.btnFeedbackUp?.addEventListener("click", () => handleFeedbackClick(true));
+els.btnFeedbackDown?.addEventListener("click", () =>
+  handleFeedbackClick(false),
+);
+
+function closeAdminCaseModal() {
+  els.adminCaseModal?.classList.remove("open");
+  if (els.adminCaseStatus) els.adminCaseStatus.textContent = "";
+}
+
+els.btnAdminModal?.addEventListener("click", () => {
+  if (!currentErrorCaptureWebP) {
+    setStatus("Captura o pega primero la imagen de referencia del caso.");
+    return;
+  }
+  if (els.adminCaseTitle) els.adminCaseTitle.value = "";
+  if (els.adminCaseProcedure) els.adminCaseProcedure.value = "";
+  if (els.adminCaseStatus) els.adminCaseStatus.textContent = "";
+  els.adminCaseModal?.classList.add("open");
+});
+
+els.btnAdminCancel?.addEventListener("click", closeAdminCaseModal);
+
+els.btnAdminSave?.addEventListener("click", async () => {
+  const titulo = els.adminCaseTitle?.value.trim() || "";
+  const procedimiento = els.adminCaseProcedure?.value.trim() || "";
+
+  if (!titulo || !procedimiento || !currentErrorCaptureWebP) {
+    if (els.adminCaseStatus) {
+      els.adminCaseStatus.textContent =
+        "Título, procedimiento y captura WebP son obligatorios.";
+    }
+    return;
+  }
+
+  try {
+    els.btnAdminSave.disabled = true;
+    if (els.adminCaseStatus) {
+      els.adminCaseStatus.textContent =
+        "Subiendo imagen e indexando caso en Supabase...";
+    }
+    const created = await createCase({
+      titulo,
+      procedimiento,
+      image: currentErrorCaptureWebP,
+    });
+    closeAdminCaseModal();
+    setStatus(`Caso indexado (#${created?.caso?.id || "ok"}): ${titulo}`);
+  } catch (err) {
+    if (els.adminCaseStatus) {
+      els.adminCaseStatus.textContent = `Error: ${err.message}`;
+    }
+  } finally {
+    els.btnAdminSave.disabled = false;
+  }
+});

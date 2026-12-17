@@ -56,6 +56,48 @@ window.extractKrediyaWhatsappContext =
       return { row, author, prePlain, text };
     }
 
+    function extractStructuredHints(text) {
+      if (!text) return { imei: "", cedula: "", requerimientoHint: "" };
+
+      const imeiLabelMatch = text.match(
+        /\bimei[\s.:#-]*(\d{14,16})\b/i,
+      );
+      const imeiRawMatch = text.match(/\b(\d{14,16})\b/);
+      const imei = (imeiLabelMatch?.[1] || imeiRawMatch?.[1] || "").trim();
+
+      const withoutImeis = text.replace(/\b\d{14,16}\b/g, " ");
+      const explicitCedulaMatch = withoutImeis.match(
+        /(?:c\.?c\.?|c[eé]dula|dni|documento|doc)[\s.:#-]*(\d{6,11})\b/i,
+      );
+      let cedula = explicitCedulaMatch?.[1] || "";
+      if (!cedula && !/\bimei\b/i.test(text)) {
+        const candidates = [...withoutImeis.matchAll(/\b(\d{6,11})\b/g)].map(
+          (m) => m[1],
+        );
+        cedula =
+          candidates.find(
+            (num) => !(num.length === 10 && num.startsWith("3")),
+          ) || "";
+      }
+
+      const normalized = text
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      let requerimientoHint = "";
+      if (/imei/.test(normalized) && /(cambi|correg|modific|errad|mal)/.test(normalized)) {
+        requerimientoHint = "Cambio de Imei y enrolamiento";
+      } else if (/enrol/.test(normalized) && /imei/.test(normalized)) {
+        requerimientoHint = "Cambio de Imei y enrolamiento";
+      } else if (/imei/.test(normalized) || imei) {
+        requerimientoHint = "Cambio de Imei y enrolamiento";
+      } else if (/enrol/.test(normalized)) {
+        requerimientoHint = "Soporte de ventas (Enrolamiento)";
+      }
+
+      return { imei, cedula, requerimientoHint };
+    }
+
     const chatTitle = getActiveChatTitle();
     const main = document.querySelector("#main");
     if (!main) {
@@ -64,6 +106,8 @@ window.extractKrediyaWhatsappContext =
         chatTitle,
         primaryText: "",
         contextText: "",
+        selectedText: "",
+        extracted: { imei: "", cedula: "", requerimientoHint: "" },
         source: "sin_chat_abierto",
       };
     }
@@ -72,70 +116,83 @@ window.extractKrediyaWhatsappContext =
     const selection = window.getSelection();
     const selectedText = selection?.toString()?.trim() || "";
 
+    let selectionInMain = false;
     let anchorRow = null;
     if (selection && selection.rangeCount > 0 && selectedText) {
-      const startNode = selection.getRangeAt(0).startContainer;
+      const range = selection.getRangeAt(0);
+      const startNode = range.startContainer;
       const startEl =
         startNode.nodeType === Node.ELEMENT_NODE
           ? startNode
           : startNode.parentElement;
-      anchorRow = startEl?.closest('div[role="row"]');
+      selectionInMain = Boolean(startEl && main.contains(startEl));
+      if (selectionInMain) {
+        anchorRow = startEl.closest('div[role="row"]');
+      }
     }
 
-    if (anchorRow && allRows.includes(anchorRow)) {
-      const idx = allRows.indexOf(anchorRow);
-      const anchorData = parseMessageRow(anchorRow);
-      const targetAuthor = anchorData?.author;
+    if (selectionInMain && selectedText) {
       const contextBlocks = [];
+      if (anchorRow && allRows.includes(anchorRow)) {
+        const idx = allRows.indexOf(anchorRow);
+        const anchorData = parseMessageRow(anchorRow);
+        const targetAuthor = anchorData?.author;
 
-      for (let i = Math.max(0, idx - 4); i < idx; i++) {
-        const parsed = parseMessageRow(allRows[i]);
-        if (
-          parsed &&
-          (!targetAuthor || !parsed.author || parsed.author === targetAuthor)
-        ) {
-          contextBlocks.push(parsed.text);
+        for (let i = Math.max(0, idx - 3); i < idx; i++) {
+          const parsed = parseMessageRow(allRows[i]);
+          if (
+            parsed?.text &&
+            (!targetAuthor || !parsed.author || parsed.author === targetAuthor)
+          ) {
+            contextBlocks.push(parsed.text);
+          }
+        }
+
+        if (anchorData?.text) {
+          contextBlocks.push(anchorData.text);
+        }
+
+        const snippetToMatch = selectedText.slice(0, 25).toLowerCase();
+        for (let i = idx + 1; i <= Math.min(allRows.length - 1, idx + 4); i++) {
+          const parsed = parseMessageRow(allRows[i]);
+          if (!parsed?.text) continue;
+          const sameAuthor = targetAuthor && parsed.author === targetAuthor;
+          const quotesThisCase =
+            snippetToMatch.length >= 6 &&
+            parsed.text.toLowerCase().includes(snippetToMatch);
+          if (sameAuthor || quotesThisCase) {
+            contextBlocks.push(parsed.text);
+          }
         }
       }
 
-      if (anchorData?.text) {
-        contextBlocks.push(anchorData.text);
-      }
-
-      const snippetToMatch = selectedText.slice(0, 25).toLowerCase();
-      for (let i = idx + 1; i <= Math.min(allRows.length - 1, idx + 6); i++) {
-        const parsed = parseMessageRow(allRows[i]);
-        if (!parsed?.text) continue;
-
-        const sameAuthor = targetAuthor && parsed.author === targetAuthor;
-        const quotesThisCase =
-          snippetToMatch.length >= 6 &&
-          parsed.text.toLowerCase().includes(snippetToMatch);
-
-        if (sameAuthor || quotesThisCase) {
-          contextBlocks.push(parsed.text);
-        }
-      }
-
+      const extracted = extractStructuredHints(selectedText);
       return {
         ok: true,
         chatTitle,
-        primaryText: `${selectedText}\n${anchorData?.text || ""}`,
-        contextText: contextBlocks.join("\n---\n"),
-        source: "hilo_contextual",
+        primaryText: selectedText,
+        contextText: contextBlocks.join("\n---\n") || selectedText,
+        selectedText,
+        extracted,
+        source: "seleccion_usuario",
       };
     }
 
     const recentBlocks = allRows
-      .slice(-10)
+      .slice(-8)
       .map((r) => parseMessageRow(r)?.text)
       .filter(Boolean);
+
+    const latestPrimary = recentBlocks.slice(-2).join("\n");
+    const extracted = extractStructuredHints(latestPrimary);
 
     return {
       ok: true,
       chatTitle,
-      primaryText: recentBlocks.slice(-4).join("\n"),
+      primaryText: latestPrimary,
       contextText: recentBlocks.join("\n---\n"),
+      selectedText: "",
+      extracted,
       source: "ultimas_burbujas",
     };
   };
