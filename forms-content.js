@@ -7,6 +7,35 @@ function normalizeText(value) {
     .toLowerCase();
 }
 
+function dismissDraftDialogIfPresent() {
+  const dialogs = document.querySelectorAll('[role="dialog"]');
+  for (const dialog of dialogs) {
+    const text = normalizeText(dialog.innerText || dialog.textContent || "");
+    if (
+      text.includes("borrador") ||
+      text.includes("draft") ||
+      text.includes("restaurar") ||
+      text.includes("restore")
+    ) {
+      const buttons = dialog.querySelectorAll('button, [role="button"]');
+      for (const btn of buttons) {
+        const label = normalizeText(btn.innerText || btn.textContent || "");
+        if (
+          label.includes("descartar") ||
+          label.includes("discard") ||
+          label.includes("cerrar") ||
+          label.includes("cancelar") ||
+          label.includes("no")
+        ) {
+          btn.click();
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function getCheckboxLabelText(box) {
   const parts = [
     box.getAttribute("aria-label"),
@@ -75,50 +104,7 @@ function autoCheckEmailBox() {
   return false;
 }
 
-function autoSelectAdvisor(formLabel) {
-  if (!formLabel) return true;
-  const targetLabel = normalizeText(formLabel);
-  const questions = document.querySelectorAll('[role="listitem"]');
-
-  for (const question of questions) {
-    const heading = normalizeText(
-      question.querySelector('[role="heading"]')?.innerText ||
-        question.innerText ||
-        "",
-    );
-
-    if (!heading.includes("asesor")) continue;
-
-    const radios = question.querySelectorAll('[role="radio"]');
-    if (radios.length === 0) continue;
-
-    const alreadyChecked = Array.from(radios).some(
-      (r) => r.getAttribute("aria-checked") === "true",
-    );
-    if (alreadyChecked) return true;
-
-    for (const radio of radios) {
-      const radioLabel = normalizeText(
-        radio.getAttribute("data-value") ||
-          radio.getAttribute("aria-label") ||
-          radio.innerText ||
-          "",
-      );
-
-      if (radioLabel === targetLabel) {
-        radio.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-        radio.click();
-        radio.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-        radio.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-function initFormsAutoFill(formLabel) {
+function initFormsAutoFill() {
   let completed = false;
   let intervalId = null;
   let observer = null;
@@ -137,9 +123,9 @@ function initFormsAutoFill(formLabel) {
 
   const runChecks = () => {
     if (completed) return true;
+    dismissDraftDialogIfPresent();
     const emailDone = autoCheckEmailBox();
-    const advisorDone = autoSelectAdvisor(formLabel);
-    if (emailDone && advisorDone) {
+    if (emailDone) {
       finish();
       return true;
     }
@@ -167,8 +153,4 @@ function initFormsAutoFill(formLabel) {
   }
 }
 
-chrome.runtime.sendMessage({ type: "AUTH_GET_SESSION" }, (res) => {
-  const formLabel =
-    !chrome.runtime.lastError && res?.ok ? res.data?.formLabel : "";
-  initFormsAutoFill(formLabel);
-});
+initFormsAutoFill();

@@ -14,43 +14,10 @@ const els = {
   countTotal: document.getElementById("count-total"),
   status: document.getElementById("status"),
   apiKey: document.getElementById("api-key"),
-  btnCapturarError: document.getElementById("btn-capturar-error"),
-  errorCapturePreview: document.getElementById("error-capture-preview"),
-  errorCaptureImg: document.getElementById("error-capture-img"),
-  errorCaptureInfo: document.getElementById("error-capture-info"),
-  btnClearCapture: document.getElementById("btn-clear-capture"),
-  cropperModal: document.getElementById("cropper-modal"),
-  cropperCanvas: document.getElementById("cropper-canvas"),
-  btnCropConfirm: document.getElementById("btn-crop-confirm"),
-  btnCropCancel: document.getElementById("btn-crop-cancel"),
-  adminSection: document.getElementById("admin-section"),
-  authGate: document.getElementById("auth-gate"),
-  appContent: document.getElementById("app-content"),
-  btnLoginGoogle: document.getElementById("btn-login-google"),
-  btnLogout: document.getElementById("btn-logout"),
-  authError: document.getElementById("auth-error"),
-  userMeta: document.getElementById("user-meta"),
-  userName: document.getElementById("user-name"),
-  userEmail: document.getElementById("user-email"),
-  userRoleBadge: document.getElementById("user-role-badge"),
-  btnQueryCase: document.getElementById("btn-query-case"),
-  queryResultCard: document.getElementById("query-result-card"),
-  queryResultTitle: document.getElementById("query-result-title"),
-  queryResultMeta: document.getElementById("query-result-meta"),
-  queryResultBody: document.getElementById("query-result-body"),
-  btnFeedbackUp: document.getElementById("btn-feedback-up"),
-  btnFeedbackDown: document.getElementById("btn-feedback-down"),
-  queryFeedbackStatus: document.getElementById("query-feedback-status"),
-  btnAdminModal: document.getElementById("btn-admin-modal"),
-  adminCaseModal: document.getElementById("admin-case-modal"),
-  adminCaseTitle: document.getElementById("admin-case-title"),
-  adminCaseProcedure: document.getElementById("admin-case-procedure"),
-  adminCaseStatus: document.getElementById("admin-case-status"),
-  btnAdminSave: document.getElementById("btn-admin-save"),
-  btnAdminCancel: document.getElementById("btn-admin-cancel"),
 };
 
-const COUNTER_STORAGE_KEY = "krediya_case_counter";
+const COUNTER_STORAGE_KEY = "krediya_case_counter_julian";
+const API_KEY_STORAGE_KEY = "gemini_api_key";
 let lastIncrementSignature = "";
 let lastIncrementAt = 0;
 
@@ -118,7 +85,6 @@ async function incrementCounter(payload) {
   const signature = `${payload.cedula}|${payload.requerimiento}|${payload.tienda}`;
   const now = Date.now();
 
-  // Evita sumar dos veces el mismo caso si se pulsa por accidente en menos de 10 segundos
   if (
     signature !== "||" &&
     signature === lastIncrementSignature &&
@@ -148,896 +114,243 @@ function setStatus(msg) {
 }
 
 function setBusy(busy) {
-  if (els.btnExtraer) els.btnExtraer.disabled = busy;
-  if (els.btnInmediato) els.btnInmediato.disabled = busy;
-  if (els.btnCargar) els.btnCargar.disabled = busy;
+  els.btnExtraer.disabled = busy;
+  els.btnInmediato.disabled = busy;
+  els.btnCargar.disabled = busy;
+  els.btnLimpiar.disabled = busy;
 }
 
-function normalizeText(str) {
-  return (str || "")
-    .toLowerCase()
+function normalizeStr(v) {
+  return (v || "")
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
 }
 
-getNormalizedCounter().then(renderCounter);
+function matchRequerimiento(candidate) {
+  if (!candidate) return "";
+  const norm = normalizeStr(candidate);
+  const exact = VALID_REQUERIMIENTOS.find((r) => normalizeStr(r) === norm);
+  if (exact) return exact;
+  const partial = VALID_REQUERIMIENTOS.find(
+    (r) => normalizeStr(r).includes(norm) || norm.includes(normalizeStr(r)),
+  );
+  return partial || "";
+}
 
-chrome.storage.local.get(
-  ["pais_default", "tiempo_default", "gemini_api_key"],
-  (data) => {
-    if (data.pais_default && els.pais) els.pais.value = data.pais_default;
-    if (data.tiempo_default && els.tiempo)
-      els.tiempo.value = data.tiempo_default;
-    if (data.gemini_api_key && els.apiKey)
-      els.apiKey.value = data.gemini_api_key;
-  },
-);
+async function getActiveWhatsappTab() {
+  const [activeTab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true,
+  });
+  if (activeTab?.url?.startsWith("https://web.whatsapp.com/")) {
+    return activeTab;
+  }
+  const waTabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
+  return waTabs[0] || null;
+}
 
-els.pais?.addEventListener("change", () => {
-  chrome.storage.local.set({ pais_default: els.pais.value });
+async function extractFromWhatsapp() {
+  const tab = await getActiveWhatsappTab();
+  if (!tab?.id) {
+    throw new Error("No hay ninguna pestaña de WhatsApp Web abierta.");
+  }
+
+  let res = null;
+  try {
+    res = await chrome.tabs.sendMessage(tab.id, {
+      type: "EXTRACT_WHATSAPP_DATA",
+    });
+  } catch {
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["whatsapp-content.js"],
+    });
+    res = await chrome.tabs.sendMessage(tab.id, {
+      type: "EXTRACT_WHATSAPP_DATA",
+    });
+  }
+
+  if (!res?.ok) {
+    throw new Error("No se pudo extraer contexto de WhatsApp Web.");
+  }
+  return res;
+}
+
+async function analyzeWithGemini(apiKey, waData) {
+  const prompt = `Eres un asistente de soporte IT en KrediYA. Analiza el siguiente contexto de WhatsApp Web y devuelve SOLO un JSON válido con las claves:
+- "cedula": número de cédula/documento del cliente (solo dígitos, o "" si no aparece; NO confundir con IMEI de 14-16 dígitos ni celular colombiano de 10 dígitos que empieza por 3)
+- "requerimiento": exactamente una de estas opciones: ${JSON.stringify(VALID_REQUERIMIENTOS)} (o "" si no es claro)
+- "pais": "Colombia", "Ecuador" o "México" (por defecto "Colombia" si no se indica otro)
+- "tienda": nombre de la tienda o del chat si aplica
+
+Chat: ${waData.chatTitle || ""}
+Texto principal:
+${waData.primaryText || ""}
+
+Contexto:
+${waData.contextText || ""}`;
+
+  const resp = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+        },
+      }),
+    },
+  );
+
+  if (!resp.ok) {
+    throw new Error(`Gemini HTTP ${resp.status}`);
+  }
+
+  const data = await resp.json();
+  const rawText =
+    data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "{}";
+  return JSON.parse(rawText);
+}
+
+function applyExtractedData(waData, aiData = null) {
+  const cedula = aiData?.cedula || waData?.extracted?.cedula || "";
+  const reqCandidate =
+    aiData?.requerimiento || waData?.extracted?.requerimientoHint || "";
+  const matchedReq = matchRequerimiento(reqCandidate);
+  const tienda = aiData?.tienda || waData?.chatTitle || "";
+  const pais = aiData?.pais || "";
+
+  if (cedula) els.cedula.value = cedula;
+  if (matchedReq) els.requerimiento.value = matchedReq;
+  if (tienda) els.tienda.value = tienda;
+  if (["Colombia", "Ecuador", "México"].includes(pais)) {
+    els.pais.value = pais;
+  }
+}
+
+async function captureCase() {
+  setStatus("Capturando datos de WhatsApp Web...");
+  const waData = await extractFromWhatsapp();
+  const apiKey = (els.apiKey.value || "").trim();
+
+  let aiData = null;
+  if (apiKey && (waData.primaryText || waData.contextText)) {
+    setStatus("Analizando caso con Gemini...");
+    try {
+      aiData = await analyzeWithGemini(apiKey, waData);
+    } catch (err) {
+      setStatus(`Captura local lista (Gemini omitido: ${err.message}).`);
+    }
+  }
+
+  applyExtractedData(waData, aiData);
+  setStatus(
+    `Caso capturado (${waData.source || "whatsapp"}). Revisa y carga en el formulario.`,
+  );
+  return waData;
+}
+
+async function loadIntoForm() {
+  const payload = {
+    pais: els.pais.value,
+    tiempo: els.tiempo.value,
+    cedula: els.cedula.value.trim(),
+    requerimiento: els.requerimiento.value,
+    tienda: els.tienda.value.trim(),
+  };
+
+  setStatus("Abriendo formulario prellenado...");
+  const res = await chrome.runtime.sendMessage({
+    type: "OPEN_PREFILLED_FORM",
+    payload,
+  });
+
+  if (!res?.ok) {
+    throw new Error(res?.error || "No se pudo abrir el formulario.");
+  }
+
+  await incrementCounter(payload);
+  setStatus("Formulario cargado (sin enviar). Revisa y envía manualmente.");
+}
+
+function clearFormFields() {
+  els.cedula.value = "";
+  els.tienda.value = "";
+  els.pais.value = "Colombia";
+  els.tiempo.value = "10 min";
+  els.requerimiento.selectedIndex = 0;
+  setStatus("Campos limpiados.");
+}
+
+els.btnExtraer.addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    await captureCase();
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
 });
 
-els.tiempo?.addEventListener("change", () => {
-  chrome.storage.local.set({ tiempo_default: els.tiempo.value });
+els.btnInmediato.addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    await captureCase();
+    await loadIntoForm();
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
 });
 
-els.apiKey?.addEventListener("change", () => {
-  chrome.storage.local.set({ gemini_api_key: els.apiKey.value.trim() });
-  setStatus("API Key guardada localmente.");
+els.btnCargar.addEventListener("click", async () => {
+  setBusy(true);
+  try {
+    await loadIntoForm();
+  } catch (err) {
+    setStatus(`Error: ${err.message}`);
+  } finally {
+    setBusy(false);
+  }
 });
 
-els.btnResetHoy?.addEventListener("click", async () => {
+els.btnLimpiar.addEventListener("click", () => {
+  clearFormFields();
+});
+
+els.btnResetHoy.addEventListener("click", async () => {
   const current = await getNormalizedCounter();
-  const updated = { date: getLocalDateKey(), today: 0, total: current.total };
+  const updated = { ...current, date: getLocalDateKey(), today: 0 };
   await chrome.storage.local.set({ [COUNTER_STORAGE_KEY]: updated });
   renderCounter(updated);
-  setStatus("Contador de hoy reiniciado.");
 });
 
-els.btnResetTotal?.addEventListener("click", async () => {
+els.btnResetTotal.addEventListener("click", async () => {
   const updated = { date: getLocalDateKey(), today: 0, total: 0 };
   await chrome.storage.local.set({ [COUNTER_STORAGE_KEY]: updated });
   renderCounter(updated);
-  setStatus("Contadores reiniciados a 0.");
 });
 
-function extractCedula(text) {
-  if (!text) return "";
-
-  const withoutImeis = text.replace(/\b\d{14,16}\b/g, " ");
-
-  const explicitMatch = withoutImeis.match(
-    /(?:c\.?c\.?|c[eé]dula|dni|documento|doc)[\s.:#-]*(\d{6,11})\b/i,
-  );
-  if (explicitMatch) return explicitMatch[1];
-
-  if (/\bimei\b/i.test(text)) return "";
-
-  const candidates = [...withoutImeis.matchAll(/\b(\d{6,11})\b/g)].map(
-    (m) => m[1],
-  );
-  const nonPhone = candidates.find(
-    (num) => !(num.length === 10 && num.startsWith("3")),
-  );
-  return nonPhone || "";
-}
-
-function detectPais(chatTitle, text) {
-  const combined = normalizeText(`${chatTitle} ${text}`);
-  if (/\b(argentina|arg|dni|caba)\b/.test(combined)) return "Argentina";
-  if (/\b(ecuador|ecu|quito|guayaquil)\b/.test(combined)) return "Ecuador";
-  if (/\b(colombia|col|bogota|claro|wom|exito|tigo)\b/.test(combined))
-    return "Colombia";
-  return "";
-}
-
-function detectTienda(chatTitle) {
-  return (chatTitle || "").trim();
-}
-
-function detectRequerimiento(text) {
-  if (!text) return "";
-  const t = normalizeText(text);
-
-  if (/\blaptop\b|\bportatil\b|\bcomputador/.test(t))
-    return "Soporte enrolamiento Laptop";
-  if (/venta manual.*claro|claro.*venta manual/.test(t))
-    return "Venta Manual Claro";
-  if (/cargue\s*exito/.test(t)) return "Cargue Éxito";
-  if (/error.*registro|no deja registrar/.test(t))
-    return "Error Registro KrdYA";
-  if (/(elimin|borr|quit).*(equipo|dispositivo|celular)/.test(t))
-    return "Eliminación de Equipos";
-  if (/devoluci|retracto/.test(t)) return "Devoluciones";
-  if (/prorroga.*(otorg|aprob)/.test(t)) return "Prorroga Otorgada";
-  if (/prorroga.*(rechaz|negad)/.test(t)) return "Prorroga Rechazada";
-
-  if (
-    /(cambi|actualiz|modific|nuev).*(numer|linea|cel|telef|whatsapp|sim)/.test(
-      t,
-    ) ||
-    /(numer|linea|cel|telef).*(nuev|no lo esta usando|perdi)/.test(t)
-  ) {
-    return "Cambio De Numero";
-  }
-
-  if (/(actualiz|correg|modific).*(dato|correo|email|nombre|direcci)/.test(t)) {
-    return "Actualización de datos";
-  }
-
-  if (/imei/.test(t) && /(cambi|correg|modific|errad|mal)/.test(t))
-    return "Cambio de Imei y enrolamiento";
-  if (/enrol/.test(t) && /imei/.test(t)) return "Cambio de Imei y enrolamiento";
-  if (/enrol/.test(t)) return "Soporte de ventas (Enrolamiento)";
-  if (/imei/.test(t)) return "Cambio de Imei y enrolamiento";
-
-  if (/robo|hurto|perdid|extravi|robaron/.test(t))
-    return "Bloqueo por robo/perdida";
-  if (/desbloque|bloquead|pin de bloqueo|clave personal/.test(t))
-    return "Desbloqueo";
-  if (/\botp\b|codigo de verificacion|no llega el codigo|\bcodigo\b/.test(t))
-    return "Código OTP";
-  if (/formate|hard reset|fabrica|reiniciar de fabrica/.test(t))
-    return "Formateos";
-  if (/garanti/.test(t)) return "Consulta Cambio Por Garantía";
-
-  if (/paz y salvo/.test(t)) return "Paz y salvo";
-  if (/pago.*(total|anticip)|liquidar total|cancelar totalidad/.test(t))
-    return "Pago total Anticipado";
-  if (/acuerdo de pago|convenio/.test(t)) return "Acuerdo de pago";
-  if (/calendario|plan de pago|fechas de pago/.test(t))
-    return "Calendario De Pagos";
-  if (/estado de cuenta|cuanto debe|saldo pendiente/.test(t))
-    return "Estado de cuenta";
-  if (
-    /(registr|aplic|soporte|comprobante).*(pago|abono|cuota)|pago fue aplicado/.test(
-      t,
-    )
-  )
-    return "Registro de pago";
-  if (/contrato|numero de cliente/.test(t))
-    return "Numero De Cliente y Contrato";
-  if (/revision.*credito|estudio.*credito|cupo/.test(t))
-    return "Revision de credito";
-  if (/recompra|retanqueo|segundo credito/.test(t)) return "Recompra";
-  if (/\bpqr\b|queja|reclamo|derecho de peticion/.test(t)) return "Apoyo PQR";
-  if (/plataforma|instancia|venta/.test(t))
-    return "Soporte de venta (Plataforma)";
-
-  return "";
-}
-
-async function analyzeWithGemini(apiKey, chatTitle, primaryText, contextText) {
-  const endpoint =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
-
-  const prompt = `Eres un clasificador experto de soporte IT para tiendas KrediYA en Colombia, Argentina y Ecuador.
-Analiza el mensaje principal seleccionado y el contexto del chat de WhatsApp para extraer los datos del caso.
-
-REGLAS ESTRICTAS:
-1. "cedula": Extrae el número de documento/cédula/DNI del cliente (6 a 11 dígitos, solo números, sin puntos ni espacios). NO confundas la cédula con un IMEI (15 dígitos) ni con un número de celular (ej. 10 dígitos que empiezan por 3 en Colombia o con prefijo +57). Prioriza el "Mensaje seleccionado". Si solo seleccionaste un IMEI y no hay cédula en el caso, devuelve "".
-2. "pais": Deduce entre "Colombia", "Argentina" o "Ecuador" según el grupo, prefijos telefónicos (+57 Colombia, +54 Argentina, +593 Ecuador) o jerga/tiendas (Claro, Éxito, WOM, Tigo -> Colombia; DNI -> Argentina).
-3. "requerimiento": Elige EXACTAMENTE UNA opción de esta lista cerrada que mejor describa la gestión real del caso:
-${JSON.stringify(VALID_REQUERIMIENTOS)}
-
-Nombre del grupo: "${chatTitle}"
-
-Mensaje seleccionado (prioridad alta):
-"""
-${primaryText}
-"""
-
-Contexto cercano en el hilo:
-"""
-${contextText}
-"""`;
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            cedula: { type: "STRING" },
-            pais: {
-              type: "STRING",
-              enum: ["Colombia", "Argentina", "Ecuador"],
-            },
-            requerimiento: { type: "STRING", enum: VALID_REQUERIMIENTOS },
-          },
-          required: ["cedula", "pais", "requerimiento"],
-        },
-      },
-    }),
+els.apiKey.addEventListener("input", async () => {
+  await chrome.storage.local.set({
+    [API_KEY_STORAGE_KEY]: els.apiKey.value.trim(),
   });
-
-  if (!response.ok) {
-    throw new Error(`API HTTP ${response.status}`);
-  }
-
-  const data = await response.json();
-  const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  return JSON.parse(rawJson);
-}
-
-async function readWhatsappDirect(tabId) {
-  await chrome.scripting.executeScript({
-    target: { tabId },
-    files: ["whatsapp-content.js"],
-  });
-
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: () => {
-      if (typeof window.extractKrediyaWhatsappContext === "function") {
-        return window.extractKrediyaWhatsappContext();
-      }
-      return null;
-    },
-  });
-
-  return results?.[0]?.result || null;
-}
-
-function getCurrentPayload() {
-  return {
-    pais: els.pais?.value || "",
-    cedula: els.cedula?.value.trim() || "",
-    requerimiento: els.requerimiento?.value || "",
-    tiempo: els.tiempo?.value || "",
-    tienda: els.tienda?.value.trim() || "",
-  };
-}
-
-function openFormTab(payload) {
-  return new Promise((resolve) => {
-    chrome.runtime.sendMessage(
-      { type: "OPEN_PREFILLED_FORM", payload },
-      (res) => {
-        resolve(Boolean(res?.ok));
-      },
-    );
-  });
-}
-
-async function captureFromWhatsapp() {
-  setStatus("Leyendo WhatsApp Web...");
-  const tabs = await chrome.tabs.query({ url: "https://web.whatsapp.com/*" });
-  if (!tabs.length) {
-    setStatus("Abre WhatsApp Web primero.");
-    return false;
-  }
-
-  const activeWaTab = tabs.find((t) => t.active) || tabs[0];
-  const res = await readWhatsappDirect(activeWaTab.id);
-
-  if (!res?.ok) {
-    setStatus("No se pudo leer WhatsApp Web.");
-    return false;
-  }
-
-  const primary = res.selectedText || res.primaryText || "";
-  const context = res.contextText || "";
-  const fullContext = `${primary}\n${context}`;
-  const isUserSelection = res.source === "seleccion_usuario";
-  const localExtracted = res.extracted || {};
-
-  if (!fullContext.trim()) {
-    setStatus("Abre un chat o selecciona el mensaje del caso.");
-    return false;
-  }
-
-  const tienda = detectTienda(res.chatTitle);
-  if (tienda && els.tienda) els.tienda.value = tienda;
-
-  const apiKey = els.apiKey?.value?.trim();
-  if (apiKey) {
-    try {
-      setStatus("Analizando caso con Gemini...");
-      const aiResult = await analyzeWithGemini(
-        apiKey,
-        res.chatTitle,
-        primary,
-        context,
-      );
-
-      const finalCedula =
-        aiResult.cedula ||
-        (isUserSelection ? localExtracted.cedula : "") ||
-        extractCedula(primary) ||
-        "";
-      if (els.cedula) els.cedula.value = finalCedula;
-
-      if (aiResult.pais && els.pais) els.pais.value = aiResult.pais;
-
-      const aiReq =
-        aiResult.requerimiento &&
-        VALID_REQUERIMIENTOS.includes(aiResult.requerimiento)
-          ? aiResult.requerimiento
-          : "";
-      const finalReq =
-        aiReq ||
-        localExtracted.requerimientoHint ||
-        detectRequerimiento(primary) ||
-        "";
-      if (finalReq && els.requerimiento) {
-        els.requerimiento.value = finalReq;
-      }
-
-      const imeiNote = localExtracted.imei
-        ? ` | IMEI: ${localExtracted.imei}`
-        : "";
-      setStatus(`IA completó el caso (${res.chatTitle || "chat"})${imeiNote}.`);
-      return true;
-    } catch (aiErr) {
-      console.warn("Fallo IA, usando detector local:", aiErr);
-    }
-  }
-
-  const cedula =
-    localExtracted.cedula ||
-    extractCedula(primary) ||
-    (isUserSelection ? "" : extractCedula(context));
-  const pais = detectPais(res.chatTitle, fullContext);
-  const req =
-    detectRequerimiento(primary) ||
-    localExtracted.requerimientoHint ||
-    (isUserSelection ? "" : detectRequerimiento(fullContext));
-
-  if (els.cedula) els.cedula.value = cedula;
-  if (pais && els.pais) els.pais.value = pais;
-  if (req && els.requerimiento) els.requerimiento.value = req;
-
-  const origen = isUserSelection
-    ? "selección del asesor"
-    : res.source === "hilo_contextual"
-      ? "hilo del caso"
-      : "últimos mensajes";
-  const imeiNote = localExtracted.imei ? ` | IMEI: ${localExtracted.imei}` : "";
-  setStatus(`Capturado desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`);
-  return true;
-}
-
-els.btnExtraer?.addEventListener("click", async () => {
-  try {
-    setBusy(true);
-    await captureFromWhatsapp();
-  } catch (err) {
-    setStatus(`Error: ${err.message}`);
-  } finally {
-    setBusy(false);
-  }
 });
 
-els.btnInmediato?.addEventListener("click", async () => {
-  try {
-    setBusy(true);
-    const ok = await captureFromWhatsapp();
-    if (!ok) return;
-
-    const payload = getCurrentPayload();
-    setStatus("Cargando en formulario...");
-    const opened = await openFormTab(payload);
-    if (opened) {
-      const stats = await incrementCounter(payload);
-      setStatus(`Cargado (Hoy: ${stats.today} | Total: ${stats.total}).`);
-    } else {
-      setStatus("No se pudo cargar la pestaña del formulario.");
-    }
-  } catch (err) {
-    setStatus(`Error: ${err.message}`);
-  } finally {
-    setBusy(false);
+(async function init() {
+  const [counter, storedKey] = await Promise.all([
+    getNormalizedCounter(),
+    chrome.storage.local.get(API_KEY_STORAGE_KEY),
+  ]);
+  renderCounter(counter);
+  if (storedKey[API_KEY_STORAGE_KEY]) {
+    els.apiKey.value = storedKey[API_KEY_STORAGE_KEY];
   }
-});
-
-els.btnCargar?.addEventListener("click", async () => {
-  try {
-    setBusy(true);
-    const payload = getCurrentPayload();
-    const opened = await openFormTab(payload);
-    if (opened) {
-      const stats = await incrementCounter(payload);
-      setStatus(
-        `Cargado (Hoy: ${stats.today} | Total: ${stats.total}). Revisa y envía.`,
-      );
-    } else {
-      setStatus("No se pudo cargar la pestaña del formulario.");
-    }
-  } finally {
-    setBusy(false);
-  }
-});
-
-els.btnLimpiar?.addEventListener("click", () => {
-  if (els.cedula) els.cedula.value = "";
-  if (els.requerimiento) els.requerimiento.value = "";
-  if (els.tienda) els.tienda.value = "";
-  setStatus("Campos limpiados.");
-});
-
-// --- Captura de error, recorte con Canvas nativo y pegado Ctrl+V ---
-const MAX_CAPTURE_WIDTH = 1280;
-const WEBP_QUALITY = 0.85;
-let currentErrorCaptureWebP = null;
-let lastQueryResult = null;
-
-function resetQueryResult() {
-  lastQueryResult = null;
-  if (els.queryResultCard) els.queryResultCard.hidden = true;
-  if (els.queryResultTitle) els.queryResultTitle.textContent = "";
-  if (els.queryResultMeta) els.queryResultMeta.textContent = "";
-  if (els.queryResultBody) els.queryResultBody.textContent = "";
-  if (els.queryFeedbackStatus) els.queryFeedbackStatus.textContent = "";
-  if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = false;
-  if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = false;
-}
-
-function setErrorCapture(dataUrl, label = "Listo (Ctrl+V para reemplazar)") {
-  currentErrorCaptureWebP = dataUrl;
-  resetQueryResult();
-  if (els.errorCaptureImg) els.errorCaptureImg.src = dataUrl;
-  if (els.errorCaptureInfo) els.errorCaptureInfo.textContent = label;
-  els.errorCapturePreview?.classList.add("visible");
-}
-
-function clearErrorCapture() {
-  currentErrorCaptureWebP = null;
-  resetQueryResult();
-  if (els.errorCaptureImg) els.errorCaptureImg.removeAttribute("src");
-  els.errorCapturePreview?.classList.remove("visible");
-}
-
-els.btnClearCapture?.addEventListener("click", clearErrorCapture);
-
-function compressRegionToWebP(img, sx, sy, sw, sh) {
-  const scale = sw > MAX_CAPTURE_WIDTH ? MAX_CAPTURE_WIDTH / sw : 1;
-  const outW = Math.max(1, Math.round(sw * scale));
-  const outH = Math.max(1, Math.round(sh * scale));
-
-  const outCanvas = document.createElement("canvas");
-  outCanvas.width = outW;
-  outCanvas.height = outH;
-  const ctx = outCanvas.getContext("2d");
-  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
-  return outCanvas.toDataURL("image/webp", WEBP_QUALITY);
-}
-
-function loadImageFromBlobOrUrl(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("No se pudo cargar la imagen."));
-    img.src = src;
-  });
-}
-
-document.addEventListener("paste", async (event) => {
-  const items = event.clipboardData?.items;
-  if (!items) return;
-
-  for (const item of items) {
-    if (item.type.startsWith("image/")) {
-      const file = item.getAsFile();
-      if (!file) continue;
-      try {
-        const objectUrl = URL.createObjectURL(file);
-        const img = await loadImageFromBlobOrUrl(objectUrl);
-        URL.revokeObjectURL(objectUrl);
-        const webpDataUrl = compressRegionToWebP(
-          img,
-          0,
-          0,
-          img.naturalWidth,
-          img.naturalHeight,
-        );
-        setErrorCapture(webpDataUrl, "Pegado desde portapapeles (WebP)");
-        setStatus("Captura pegada desde el portapapeles.");
-      } catch (err) {
-        setStatus(`Error al procesar imagen pegada: ${err.message}`);
-      }
-      break;
-    }
-  }
-});
-
-let cropState = null;
-
-function drawCropper() {
-  if (!cropState || !els.cropperCanvas) return;
-  const { img, sel } = cropState;
-  const canvas = els.cropperCanvas;
-  const ctx = canvas.getContext("2d");
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-  if (sel && sel.w > 2 && sel.h > 2) {
-    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(
-      img,
-      (sel.x / canvas.width) * img.naturalWidth,
-      (sel.y / canvas.height) * img.naturalHeight,
-      (sel.w / canvas.width) * img.naturalWidth,
-      (sel.h / canvas.height) * img.naturalHeight,
-      sel.x,
-      sel.y,
-      sel.w,
-      sel.h,
-    );
-    ctx.strokeStyle = "#f5b400";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sel.x, sel.y, sel.w, sel.h);
-  }
-}
-
-function openCropperModal(img) {
-  const canvas = els.cropperCanvas;
-  if (!canvas) return;
-
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  cropState = {
-    img,
-    dragging: false,
-    startX: 0,
-    startY: 0,
-    sel: null,
-  };
-  drawCropper();
-  els.cropperModal?.classList.add("open");
-}
-
-function closeCropperModal() {
-  els.cropperModal?.classList.remove("open");
-  cropState = null;
-}
-
-function getCanvasPoint(canvas, clientX, clientY) {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((clientX - rect.left) / rect.width) * canvas.width,
-    y: ((clientY - rect.top) / rect.height) * canvas.height,
-  };
-}
-
-els.cropperCanvas?.addEventListener("mousedown", (e) => {
-  if (!cropState) return;
-  const pt = getCanvasPoint(els.cropperCanvas, e.clientX, e.clientY);
-  cropState.dragging = true;
-  cropState.startX = pt.x;
-  cropState.startY = pt.y;
-  cropState.sel = { x: pt.x, y: pt.y, w: 0, h: 0 };
-});
-
-els.cropperCanvas?.addEventListener("mousemove", (e) => {
-  if (!cropState?.dragging) return;
-  const pt = getCanvasPoint(els.cropperCanvas, e.clientX, e.clientY);
-  cropState.sel = {
-    x: Math.min(cropState.startX, pt.x),
-    y: Math.min(cropState.startY, pt.y),
-    w: Math.abs(pt.x - cropState.startX),
-    h: Math.abs(pt.y - cropState.startY),
-  };
-  drawCropper();
-});
-
-window.addEventListener("mouseup", () => {
-  if (cropState?.dragging) {
-    cropState.dragging = false;
-  }
-});
-
-els.btnCropCancel?.addEventListener("click", closeCropperModal);
-
-els.btnCropConfirm?.addEventListener("click", () => {
-  if (!cropState) return;
-  const { img, sel } = cropState;
-  const useFull = !sel || sel.w < 10 || sel.h < 10;
-  const sx = useFull ? 0 : Math.round(sel.x);
-  const sy = useFull ? 0 : Math.round(sel.y);
-  const sw = useFull ? img.naturalWidth : Math.round(sel.w);
-  const sh = useFull ? img.naturalHeight : Math.round(sel.h);
-
-  const webpDataUrl = compressRegionToWebP(img, sx, sy, sw, sh);
-  setErrorCapture(webpDataUrl, "Recorte de pantalla (WebP)");
-  setStatus("Recorte listo para enviar.");
-  closeCropperModal();
-});
-
-els.btnCapturarError?.addEventListener("click", async () => {
-  try {
-    setBusy(true);
-    setStatus("Capturando pestaña activa...");
-    const dataUrl = await chrome.tabs.captureVisibleTab(null, {
-      format: "png",
-    });
-    const img = await loadImageFromBlobOrUrl(dataUrl);
-    openCropperModal(img);
-    setStatus("Encuadra el área del error y confirma el recorte.");
-  } catch (err) {
-    setStatus(`Error de captura: ${err.message}`);
-  } finally {
-    setBusy(false);
-  }
-});
-
-// --- Autenticación y vista condicional según rol ---
-function showAuthError(message) {
-  if (!els.authError) return;
-  els.authError.textContent = message || "";
-  els.authError.hidden = !message;
-}
-
-function renderAuthState(user) {
-  const isLoggedIn = Boolean(user && user.email);
-  if (els.authGate) els.authGate.hidden = isLoggedIn;
-  if (els.appContent) els.appContent.hidden = !isLoggedIn;
-  if (els.userMeta) els.userMeta.hidden = !isLoggedIn;
-  if (els.userEmail) {
-    els.userEmail.hidden = !isLoggedIn;
-    els.userEmail.textContent = user?.email || "";
-  }
-  if (els.userName) {
-    els.userName.textContent = user?.name || user?.formLabel || "";
-  }
-  if (els.userRoleBadge) {
-    els.userRoleBadge.textContent =
-      user?.role === "Administrador" ? "Administrador" : "Asesor B2B";
-  }
-  if (els.adminSection) {
-    els.adminSection.hidden = user?.role !== "Administrador";
-  }
-}
-
-async function initAuthSession() {
-  try {
-    const user = await sendBackendMessage("AUTH_GET_SESSION");
-    renderAuthState(user);
-  } catch {
-    renderAuthState(null);
-  }
-}
-
-els.btnLoginGoogle?.addEventListener("click", async () => {
-  showAuthError("");
-  els.btnLoginGoogle.disabled = true;
-  try {
-    const user = await sendBackendMessage("AUTH_LOGIN");
-    renderAuthState(user);
-  } catch (err) {
-    renderAuthState(null);
-    showAuthError(err.message || "No se pudo iniciar sesión.");
-  } finally {
-    els.btnLoginGoogle.disabled = false;
-  }
-});
-
-els.btnLogout?.addEventListener("click", async () => {
-  try {
-    await sendBackendMessage("AUTH_LOGOUT");
-  } finally {
-    showAuthError("");
-    renderAuthState(null);
-  }
-});
-
-initAuthSession();
-
-// --- Conexión con backend vía background.js ---
-function sendBackendMessage(type, payload) {
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage({ type, payload }, (res) => {
-      if (chrome.runtime.lastError) {
-        return reject(new Error(chrome.runtime.lastError.message));
-      }
-      if (!res?.ok) {
-        return reject(
-          new Error(res?.error || "Error en comunicación con backend"),
-        );
-      }
-      resolve(res.data);
-    });
-  });
-}
-
-async function queryCase(image) {
-  return sendBackendMessage("QUERY_CASE_BY_IMAGE", { image });
-}
-
-async function sendFeedback({
-  logId = null,
-  caseId = null,
-  helpful,
-  util,
-  image = null,
-  extractedJson = null,
-  comentario = null,
-  needsReview = false,
-}) {
-  const resolvedHelpful = typeof helpful === "boolean" ? helpful : util;
-  return sendBackendMessage("SEND_CASE_FEEDBACK", {
-    logId,
-    caseId,
-    helpful: resolvedHelpful,
-    util: resolvedHelpful,
-    image,
-    extractedJson,
-    comentario,
-    needsReview,
-  });
-}
-
-async function createCase({ titulo, procedimiento, image }) {
-  return sendBackendMessage("CREATE_CASE", {
-    titulo,
-    procedimiento,
-    image,
-  });
-}
-
-const queryCaseByImage = queryCase;
-const sendCaseFeedback = sendFeedback;
-const createSupportCase = createCase;
-
-function renderQueryResult(result) {
-  lastQueryResult = result;
-  if (!els.queryResultCard) return;
-
-  els.queryResultCard.hidden = false;
-  if (els.queryFeedbackStatus) els.queryFeedbackStatus.textContent = "";
-  if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = !result.match;
-  if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = false;
-
-  if (result.match) {
-    if (els.queryResultTitle) {
-      els.queryResultTitle.textContent = result.titulo || "Caso encontrado";
-    }
-    if (els.queryResultMeta) {
-      const pct = Math.round((result.confidence ?? 0.9) * 100);
-      els.queryResultMeta.textContent = `${pct}%`;
-    }
-    if (els.queryResultBody) {
-      els.queryResultBody.textContent = result.procedimiento || "";
-    }
-    if (els.btnFeedbackDown) {
-      els.btnFeedbackDown.textContent = "👎 No sirvió";
-    }
-  } else {
-    if (els.queryResultTitle) {
-      els.queryResultTitle.textContent = "Sin coincidencia";
-    }
-    if (els.queryResultMeta) {
-      els.queryResultMeta.textContent = result.reason || "SIN_COINCIDENCIA";
-    }
-    if (els.queryResultBody) {
-      els.queryResultBody.textContent =
-        "No se encontró un caso confirmado para esta captura. Puedes enviarla a revisión.";
-    }
-    if (els.btnFeedbackDown) {
-      els.btnFeedbackDown.textContent = "👎 Solicitar revisión";
-    }
-  }
-}
-
-els.btnQueryCase?.addEventListener("click", async () => {
-  if (!currentErrorCaptureWebP) {
-    setStatus("Captura o pega una imagen primero.");
-    return;
-  }
-
-  try {
-    els.btnQueryCase.disabled = true;
-    setStatus("Analizando captura con IA (3 etapas)...");
-    const result = await queryCase(currentErrorCaptureWebP);
-    renderQueryResult(result);
-    setStatus(
-      result.match
-        ? `Solución encontrada: ${result.titulo}`
-        : "Sin coincidencia confirmada.",
-    );
-  } catch (err) {
-    setStatus(`Error al consultar: ${err.message}`);
-  } finally {
-    els.btnQueryCase.disabled = false;
-  }
-});
-
-async function handleFeedbackClick(helpful) {
-  if (!lastQueryResult) return;
-  try {
-    if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = true;
-    if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = true;
-    if (els.queryFeedbackStatus) {
-      els.queryFeedbackStatus.textContent = "Enviando...";
-    }
-
-    const needsReview = !helpful;
-    await sendFeedback({
-      logId: lastQueryResult.logId ?? null,
-      caseId: lastQueryResult.caseId ?? null,
-      helpful,
-      image: needsReview ? currentErrorCaptureWebP : null,
-      extractedJson: lastQueryResult.extracted ?? null,
-      needsReview,
-    });
-
-    if (els.queryFeedbackStatus) {
-      els.queryFeedbackStatus.textContent = helpful
-        ? "Gracias por confirmar."
-        : "Enviado a revisión.";
-    }
-  } catch (err) {
-    if (els.queryFeedbackStatus) {
-      els.queryFeedbackStatus.textContent = `Error: ${err.message}`;
-    }
-    if (els.btnFeedbackUp) els.btnFeedbackUp.disabled = !lastQueryResult.match;
-    if (els.btnFeedbackDown) els.btnFeedbackDown.disabled = false;
-  }
-}
-
-els.btnFeedbackUp?.addEventListener("click", () => handleFeedbackClick(true));
-els.btnFeedbackDown?.addEventListener("click", () =>
-  handleFeedbackClick(false),
-);
-
-function closeAdminCaseModal() {
-  els.adminCaseModal?.classList.remove("open");
-  if (els.adminCaseStatus) els.adminCaseStatus.textContent = "";
-}
-
-els.btnAdminModal?.addEventListener("click", () => {
-  if (!currentErrorCaptureWebP) {
-    setStatus("Captura o pega primero la imagen de referencia del caso.");
-    return;
-  }
-  if (els.adminCaseTitle) els.adminCaseTitle.value = "";
-  if (els.adminCaseProcedure) els.adminCaseProcedure.value = "";
-  if (els.adminCaseStatus) els.adminCaseStatus.textContent = "";
-  els.adminCaseModal?.classList.add("open");
-});
-
-els.btnAdminCancel?.addEventListener("click", closeAdminCaseModal);
-
-els.btnAdminSave?.addEventListener("click", async () => {
-  const titulo = els.adminCaseTitle?.value.trim() || "";
-  const procedimiento = els.adminCaseProcedure?.value.trim() || "";
-
-  if (!titulo || !procedimiento || !currentErrorCaptureWebP) {
-    if (els.adminCaseStatus) {
-      els.adminCaseStatus.textContent =
-        "Título, procedimiento y captura WebP son obligatorios.";
-    }
-    return;
-  }
-
-  try {
-    els.btnAdminSave.disabled = true;
-    if (els.adminCaseStatus) {
-      els.adminCaseStatus.textContent =
-        "Subiendo imagen e indexando caso en Supabase...";
-    }
-    const created = await createCase({
-      titulo,
-      procedimiento,
-      image: currentErrorCaptureWebP,
-    });
-    closeAdminCaseModal();
-    setStatus(`Caso indexado (#${created?.caso?.id || "ok"}): ${titulo}`);
-  } catch (err) {
-    if (els.adminCaseStatus) {
-      els.adminCaseStatus.textContent = `Error: ${err.message}`;
-    }
-  } finally {
-    els.btnAdminSave.disabled = false;
-  }
-});
+})();
