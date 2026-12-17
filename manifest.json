@@ -19,7 +19,7 @@
     "https://web.whatsapp.com/*",
     "https://docs.google.com/forms/*",
     "https://generativelanguage.googleapis.com/*",
-    "https://TU-PROYECTO.vercel.app/*",
+    "https://krediya-it-helper.vercel.app/*",
     "http://localhost:3000/*"
   ],
   "side_panel": {
@@ -35,9 +35,7 @@
       "run_at": "document_idle"
     },
     {
-      "matches": [
-        "https://docs.google.com/forms/d/e/1FAIpQLSdU1IE0jgMJ8Gc8D5sxXpCabVhwHeiTuUMR1p18ZJD0eqWeUxg/*"
-      ],
+      "matches": ["https://docs.google.com/forms/*"],
       "js": ["forms-content.js"],
       "run_at": "document_idle"
     }

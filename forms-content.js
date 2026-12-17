@@ -7,13 +7,44 @@ function normalizeText(value) {
     .toLowerCase();
 }
 
+function getCheckboxLabelText(box) {
+  const parts = [
+    box.getAttribute("aria-label"),
+    box.getAttribute("data-answer-value"),
+    box.getAttribute("data-params"),
+    box.getAttribute("title"),
+  ];
+
+  const labelledBy = box.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    for (const id of labelledBy.split(/\s+/)) {
+      const el = document.getElementById(id);
+      if (el) parts.push(el.innerText || el.textContent);
+    }
+  }
+
+  if (box.id) {
+    const labelEl = document.querySelector(`label[for="${CSS.escape(box.id)}"]`);
+    if (labelEl) parts.push(labelEl.innerText || labelEl.textContent);
+  }
+
+  return normalizeText(parts.filter(Boolean).join(" "));
+}
+
+function isBoxChecked(box) {
+  if (box.tagName === "INPUT" && box.type === "checkbox") {
+    return Boolean(box.checked);
+  }
+  return box.getAttribute("aria-checked") === "true";
+}
+
 function autoCheckEmailBox() {
   const checkboxes = document.querySelectorAll(
     '[role="checkbox"], input[type="checkbox"]',
   );
 
   for (const box of checkboxes) {
-    const label = normalizeText(box.getAttribute("aria-label"));
+    const label = getCheckboxLabelText(box);
     const container = box.closest(
       '[role="listitem"], [data-params], form, div',
     );
@@ -23,27 +54,21 @@ function autoCheckEmailBox() {
 
     const isEmailCheckbox =
       label.includes("registrar") ||
-      label.includes("correo electrónico") ||
-      label.includes("correo") ||
-      containerText.includes("como el correo electrónico que se incluirá") ||
-      containerText.includes("se incluirá en mi respuesta") ||
-      (containerText.includes("correo electrónico") &&
+      label.includes("correo electronico") ||
+      label.includes("incluira en mi respuesta") ||
+      containerText.includes("como el correo electronico que se incluira") ||
+      containerText.includes("se incluira en mi respuesta") ||
+      (containerText.includes("correo electronico") &&
         containerText.includes("registrar"));
 
     if (isEmailCheckbox) {
-      const isInputCheckbox =
-        box.tagName === "INPUT" && box.type === "checkbox";
-      const isChecked = isInputCheckbox
-        ? Boolean(box.checked)
-        : box.getAttribute("aria-checked") === "true";
-
-      if (!isChecked) {
+      if (!isBoxChecked(box)) {
         box.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-        box.click();
         box.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+        box.click();
         box.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      return true;
+      return isBoxChecked(box);
     }
   }
 

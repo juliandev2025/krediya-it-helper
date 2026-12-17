@@ -2,7 +2,7 @@ const FORM_BASE_URL =
   "https://docs.google.com/forms/d/e/1FAIpQLSduJ1EOjgGMJ8Gc8D5mX8pCaBvhHeIuUWRlpl0ZjD0eq0eUxg/viewform";
 const FORM_TAB_KEY = "krediya_form_tab_id";
 const FIXED_AGENT = "Julian Quinche";
-const API_BASE_URL = "https://TU-PROYECTO.vercel.app";
+const API_BASE_URL = "https://krediya-it-helper.vercel.app";
 const ALLOWED_DOMAIN = "krediya.com.co";
 const SESSION_STORAGE_KEY = "krediya_session";
 
