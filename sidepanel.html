@@ -254,158 +254,305 @@
         border: 1px solid var(--border);
         border-radius: 8px;
       }
+      .auth-gate {
+        text-align: center;
+        padding: 18px 14px;
+      }
+      .auth-hint {
+        color: var(--muted);
+        font-size: 12px;
+        margin: 8px 0 12px;
+        line-height: 1.4;
+      }
+      .btn-google {
+        background: var(--accent);
+        color: var(--accent-text);
+      }
+      .auth-error {
+        margin-top: 10px;
+        color: #ff7b72;
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      .user-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+      }
+      .user-email {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .query-result {
+        margin-top: 8px;
+        padding: 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #161616;
+      }
+      .query-result-title {
+        font-weight: 700;
+        color: var(--accent);
+        margin-bottom: 4px;
+      }
+      .query-result-body {
+        white-space: pre-wrap;
+        line-height: 1.4;
+        color: var(--text);
+        font-size: 12px;
+      }
+      .feedback-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #161616;
+        color: var(--text);
+        font-size: 13px;
+        font-family: inherit;
+        resize: vertical;
+      }
+      textarea:focus {
+        outline: 1px solid var(--accent);
+        border-color: var(--accent);
+      }
     </style>
   </head>
   <body>
     <div class="header">
-      <h3>KrediYA IT</h3>
-      <span class="badge">Julian Quinche</span>
-    </div>
-
-    <div class="stats-card">
-      <div class="stats-group">
-        <div class="stat-item">
-          <span class="stat-label">Hoy</span>
-          <span id="count-today" class="stat-value">0</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">Total</span>
-          <span id="count-total" class="stat-value secondary-val">0</span>
-        </div>
+      <div>
+        <h3>KrediYA IT</h3>
+        <div id="user-email" class="user-email" hidden></div>
       </div>
-      <div class="stats-actions">
-        <button
-          id="btn-reset-hoy"
-          class="btn-mini"
-          title="Reiniciar contador de hoy"
-        >
-          Reiniciar hoy
-        </button>
-        <button
-          id="btn-reset-total"
-          class="btn-mini"
-          title="Reiniciar todo el contador"
-        >
-          Reset
-        </button>
+      <div id="user-meta" class="user-meta" hidden>
+        <div style="display: flex; align-items: center; gap: 6px">
+          <span id="user-name" style="font-size: 12px; font-weight: 600"></span>
+          <span id="user-role-badge" class="badge"></span>
+        </div>
+        <button id="btn-logout" class="btn-mini">Cambiar cuenta / Salir</button>
       </div>
     </div>
 
-    <button id="btn-extraer" class="btn btn-extract">
-      1. Capturar desde WhatsApp Web
-    </button>
-    <button id="btn-inmediato" class="btn btn-instant">
-      ⚡ Capturar y cargar de inmediato
-    </button>
-    <button id="btn-capturar-error" class="btn btn-capture-error">
-      📷 Capturar error en pantalla
-    </button>
-    <div id="error-capture-preview" class="capture-preview">
-      <img id="error-capture-img" alt="Captura de error" />
-      <div class="capture-meta">
-        <span id="error-capture-info">Listo (Ctrl+V para reemplazar)</span>
-        <button id="btn-clear-capture" class="btn-mini">Quitar</button>
+    <div id="auth-gate" class="card auth-gate">
+      <div style="font-weight: 700; font-size: 14px">
+        Acceso Corporativo B2B
       </div>
-    </div>
-    <div id="status">Selecciona un mensaje en WhatsApp o pega una captura (Ctrl+V).</div>
-
-    <div class="card">
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
-        <div>
-          <label for="pais" style="margin-top: 0">País *</label>
-          <select id="pais">
-            <option value="Colombia">Colombia</option>
-            <option value="Argentina">Argentina</option>
-            <option value="Ecuador">Ecuador</option>
-          </select>
-        </div>
-        <div>
-          <label for="tiempo" style="margin-top: 0">Tiempo *</label>
-          <select id="tiempo">
-            <option value="3 a 5 Minutos">3 a 5 Minutos</option>
-            <option value="8 minutos">8 minutos</option>
-            <option value="10 a 20 Minutos">10 a 20 Minutos</option>
-            <option value="30 Minutos">30 Minutos</option>
-            <option value="1 Hora">1 Hora</option>
-            <option value="2 horas">2 horas</option>
-            <option value="3 horas">3 horas</option>
-          </select>
-        </div>
-      </div>
-
-      <label for="cedula">Cédula del cliente</label>
-      <input id="cedula" type="text" placeholder="Ej. 1193063547" />
-
-      <label for="requerimiento">Requerimiento</label>
-      <select id="requerimiento">
-        <option value="">-- Elegir --</option>
-        <option value="Desbloqueo">Desbloqueo</option>
-        <option value="Cambio De Numero">Cambio De Numero</option>
-        <option value="Calendario De Pagos">Calendario De Pagos</option>
-        <option value="Estado de cuenta">Estado de cuenta</option>
-        <option value="Paz y salvo">Paz y salvo</option>
-        <option value="Pago total Anticipado">Pago total Anticipado</option>
-        <option value="Cambio de Imei y enrolamiento">
-          Cambio de Imei y enrolamiento
-        </option>
-        <option value="Acuerdo de pago">Acuerdo de pago</option>
-        <option value="Bloqueo por robo/perdida">
-          Bloqueo por robo/perdida
-        </option>
-        <option value="Registro de pago">Registro de pago</option>
-        <option value="Formateos">Formateos</option>
-        <option value="Código OTP">Código OTP</option>
-        <option value="Consulta Cambio Por Garantía">
-          Consulta Cambio Por Garantía
-        </option>
-        <option value="Soporte de venta (Plataforma)">
-          Soporte de venta (Plataforma)
-        </option>
-        <option value="Recompra">Recompra</option>
-        <option value="Cargue Éxito">Cargue Éxito</option>
-        <option value="Soporte enrolamiento Laptop">
-          Soporte enrolamiento Laptop
-        </option>
-        <option value="Revision de credito">Revision de credito</option>
-        <option value="Numero De Cliente y Contrato">
-          Numero De Cliente y Contrato
-        </option>
-        <option value="Soporte de ventas (Enrolamiento)">
-          Soporte de ventas (Enrolamiento)
-        </option>
-        <option value="Prorroga Otorgada">Prorroga Otorgada</option>
-        <option value="Prorroga Rechazada">Prorroga Rechazada</option>
-        <option value="Devoluciones">Devoluciones</option>
-        <option value="Eliminación de Equipos">Eliminación de Equipos</option>
-        <option value="Actualización de datos">Actualización de datos</option>
-        <option value="Error Registro KrdYA">Error Registro KrdYA</option>
-        <option value="Venta Manual Claro">Venta Manual Claro</option>
-        <option value="Apoyo PQR">Apoyo PQR</option>
-      </select>
-
-      <label for="tienda">Tienda</label>
-      <input id="tienda" type="text" placeholder="Ej. Claro / Éxito / WOM" />
-    </div>
-
-    <button id="btn-cargar" class="btn btn-primary">
-      2. Cargar en formulario (sin enviar)
-    </button>
-    <button id="btn-limpiar" class="btn btn-clear">Limpiar caso actual</button>
-
-    <details style="margin-top: 10px; font-size: 12px; color: #aaa">
-      <summary style="cursor: pointer">Configurar IA (Gemini API Key)</summary>
-      <div style="margin-top: 6px">
-        <input id="api-key" type="password" placeholder="Pega tu clave aquí" />
-      </div>
-    </details>
-
-    <div id="admin-section" class="admin-section" hidden>
-      <button id="btn-admin-modal" class="btn btn-mini" style="width: 100%; padding: 8px;">
-        Nuevo caso / Editar procedimiento
+      <p class="auth-hint">
+        Usa tu perfil corporativo de Chrome con correo
+        <strong>@krediya.com.co</strong> para continuar.
+      </p>
+      <button id="btn-login-google" class="btn btn-google">
+        Continuar con Google (@krediya.com.co)
       </button>
+      <div id="auth-error" class="auth-error" hidden></div>
     </div>
 
-    <div id="cropper-modal" class="cropper-modal" role="dialog" aria-modal="true">
+    <div id="app-content" hidden>
+      <div class="stats-card">
+        <div class="stats-group">
+          <div class="stat-item">
+            <span class="stat-label">Hoy</span>
+            <span id="count-today" class="stat-value">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Total</span>
+            <span id="count-total" class="stat-value secondary-val">0</span>
+          </div>
+        </div>
+        <div class="stats-actions">
+          <button
+            id="btn-reset-hoy"
+            class="btn-mini"
+            title="Reiniciar contador de hoy"
+          >
+            Reiniciar hoy
+          </button>
+          <button
+            id="btn-reset-total"
+            class="btn-mini"
+            title="Reiniciar todo el contador"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <button id="btn-extraer" class="btn btn-extract">
+        1. Capturar desde WhatsApp Web
+      </button>
+      <button id="btn-inmediato" class="btn btn-instant">
+        ⚡ Capturar y cargar de inmediato
+      </button>
+      <button id="btn-capturar-error" class="btn btn-capture-error">
+        📷 Capturar error en pantalla
+      </button>
+      <div id="error-capture-preview" class="capture-preview">
+        <img id="error-capture-img" alt="Captura de error" />
+        <div class="capture-meta">
+          <span id="error-capture-info">Listo (Ctrl+V para reemplazar)</span>
+          <button id="btn-clear-capture" class="btn-mini">Quitar</button>
+        </div>
+        <button
+          id="btn-query-case"
+          class="btn btn-instant"
+          style="margin-top: 8px"
+        >
+          🔍 Consultar solución visual
+        </button>
+        <div id="query-result-card" class="query-result" hidden>
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              gap: 6px;
+            "
+          >
+            <div id="query-result-title" class="query-result-title"></div>
+            <span id="query-result-meta" class="badge"></span>
+          </div>
+          <div id="query-result-body" class="query-result-body"></div>
+          <div id="query-feedback-actions" class="feedback-row">
+            <button id="btn-feedback-up" class="btn-mini" type="button">
+              👍 Útil
+            </button>
+            <button id="btn-feedback-down" class="btn-mini" type="button">
+              👎 No sirvió / Revisar
+            </button>
+            <span
+              id="query-feedback-status"
+              style="font-size: 11px; color: var(--muted)"
+            ></span>
+          </div>
+        </div>
+      </div>
+      <div id="status">
+        Selecciona un mensaje en WhatsApp o pega una captura (Ctrl+V).
+      </div>
+
+      <div class="card">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+          <div>
+            <label for="pais" style="margin-top: 0">País *</label>
+            <select id="pais">
+              <option value="Colombia">Colombia</option>
+              <option value="Argentina">Argentina</option>
+              <option value="Ecuador">Ecuador</option>
+            </select>
+          </div>
+          <div>
+            <label for="tiempo" style="margin-top: 0">Tiempo *</label>
+            <select id="tiempo">
+              <option value="3 a 5 Minutos">3 a 5 Minutos</option>
+              <option value="8 minutos">8 minutos</option>
+              <option value="10 a 20 Minutos">10 a 20 Minutos</option>
+              <option value="30 Minutos">30 Minutos</option>
+              <option value="1 Hora">1 Hora</option>
+              <option value="2 horas">2 horas</option>
+              <option value="3 horas">3 horas</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="cedula">Cédula del cliente</label>
+        <input id="cedula" type="text" placeholder="Ej. 1193063547" />
+
+        <label for="requerimiento">Requerimiento</label>
+        <select id="requerimiento">
+          <option value="">-- Elegir --</option>
+          <option value="Desbloqueo">Desbloqueo</option>
+          <option value="Cambio De Numero">Cambio De Numero</option>
+          <option value="Calendario De Pagos">Calendario De Pagos</option>
+          <option value="Estado de cuenta">Estado de cuenta</option>
+          <option value="Paz y salvo">Paz y salvo</option>
+          <option value="Pago total Anticipado">Pago total Anticipado</option>
+          <option value="Cambio de Imei y enrolamiento">
+            Cambio de Imei y enrolamiento
+          </option>
+          <option value="Acuerdo de pago">Acuerdo de pago</option>
+          <option value="Bloqueo por robo/perdida">
+            Bloqueo por robo/perdida
+          </option>
+          <option value="Registro de pago">Registro de pago</option>
+          <option value="Formateos">Formateos</option>
+          <option value="Código OTP">Código OTP</option>
+          <option value="Consulta Cambio Por Garantía">
+            Consulta Cambio Por Garantía
+          </option>
+          <option value="Soporte de venta (Plataforma)">
+            Soporte de venta (Plataforma)
+          </option>
+          <option value="Recompra">Recompra</option>
+          <option value="Cargue Éxito">Cargue Éxito</option>
+          <option value="Soporte enrolamiento Laptop">
+            Soporte enrolamiento Laptop
+          </option>
+          <option value="Revision de credito">Revision de credito</option>
+          <option value="Numero De Cliente y Contrato">
+            Numero De Cliente y Contrato
+          </option>
+          <option value="Soporte de ventas (Enrolamiento)">
+            Soporte de ventas (Enrolamiento)
+          </option>
+          <option value="Prorroga Otorgada">Prorroga Otorgada</option>
+          <option value="Prorroga Rechazada">Prorroga Rechazada</option>
+          <option value="Devoluciones">Devoluciones</option>
+          <option value="Eliminación de Equipos">Eliminación de Equipos</option>
+          <option value="Actualización de datos">Actualización de datos</option>
+          <option value="Error Registro KrdYA">Error Registro KrdYA</option>
+          <option value="Venta Manual Claro">Venta Manual Claro</option>
+          <option value="Apoyo PQR">Apoyo PQR</option>
+        </select>
+
+        <label for="tienda">Tienda</label>
+        <input id="tienda" type="text" placeholder="Ej. Claro / Éxito / WOM" />
+      </div>
+
+      <button id="btn-cargar" class="btn btn-primary">
+        2. Cargar en formulario (sin enviar)
+      </button>
+      <button id="btn-limpiar" class="btn btn-clear">
+        Limpiar caso actual
+      </button>
+
+      <details style="margin-top: 10px; font-size: 12px; color: #aaa">
+        <summary style="cursor: pointer">
+          Configurar IA (Gemini API Key)
+        </summary>
+        <div style="margin-top: 6px">
+          <input
+            id="api-key"
+            type="password"
+            placeholder="Pega tu clave aquí"
+          />
+        </div>
+      </details>
+
+      <div id="admin-section" class="admin-section" hidden>
+        <button
+          id="btn-admin-modal"
+          class="btn btn-mini"
+          style="width: 100%; padding: 8px"
+        >
+          Nuevo caso / Editar procedimiento
+        </button>
+      </div>
+    </div>
+
+    <div
+      id="cropper-modal"
+      class="cropper-modal"
+      role="dialog"
+      aria-modal="true"
+    >
       <div class="cropper-stage">
         <canvas id="cropper-canvas"></canvas>
       </div>
@@ -416,6 +563,49 @@
         <button id="btn-crop-cancel" class="btn btn-clear" style="margin: 0">
           Cancelar
         </button>
+      </div>
+    </div>
+
+    <div
+      id="admin-case-modal"
+      class="cropper-modal"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        class="card"
+        style="
+          margin: auto;
+          width: 100%;
+          max-width: 360px;
+          box-sizing: border-box;
+        "
+      >
+        <h3 style="margin-bottom: 8px">Indexar caso de soporte</h3>
+        <label for="admin-case-title">Título del error o pantalla *</label>
+        <input
+          id="admin-case-title"
+          type="text"
+          placeholder="Ej. Error 403 al validar OTP"
+        />
+        <label for="admin-case-procedure">Procedimiento de solución *</label>
+        <textarea
+          id="admin-case-procedure"
+          rows="5"
+          placeholder="Pasos exactos para resolver el caso..."
+        ></textarea>
+        <div
+          id="admin-case-status"
+          style="margin-top: 6px; font-size: 11px; color: var(--muted)"
+        ></div>
+        <div class="cropper-actions">
+          <button id="btn-admin-save" class="btn btn-primary" style="margin: 0">
+            Guardar caso
+          </button>
+          <button id="btn-admin-cancel" class="btn btn-clear" style="margin: 0">
+            Cancelar
+          </button>
+        </div>
       </div>
     </div>
 

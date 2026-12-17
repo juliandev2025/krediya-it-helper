@@ -3,11 +3,24 @@
   "name": "KrediYA IT - Cargador Rápido (Julián)",
   "version": "1.0.0",
   "description": "Extrae datos de WhatsApp Web y prellena el formulario de productividad en una sola pestaña.",
-  "permissions": ["sidePanel", "tabs", "storage", "activeTab", "scripting"],
+  "permissions": [
+    "sidePanel",
+    "tabs",
+    "storage",
+    "activeTab",
+    "scripting",
+    "identity"
+  ],
+  "oauth2": {
+    "client_id": "309438201270-btnbvtth3fm2jjjqfcoocfhn6nik7h9e.apps.googleusercontent.com",
+    "scopes": ["openid", "email", "profile"]
+  },
   "host_permissions": [
     "https://web.whatsapp.com/*",
     "https://docs.google.com/forms/*",
-    "https://generativelanguage.googleapis.com/*"
+    "https://generativelanguage.googleapis.com/*",
+    "https://TU-PROYECTO.vercel.app/*",
+    "http://localhost:3000/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
@@ -23,7 +36,7 @@
     },
     {
       "matches": [
-        "https://docs.google.com/forms/d/e/1FAIpQLSduJ1EOjgGMJ8Gc8D5mX8pCaBvhHeIuUWRlpl0ZjD0eq0eUxg/*"
+        "https://docs.google.com/forms/d/e/1FAIpQLSdU1IE0jgMJ8Gc8D5sxXpCabVhwHeiTuUMR1p18ZJD0eqWeUxg/*"
       ],
       "js": ["forms-content.js"],
       "run_at": "document_idle"

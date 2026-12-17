@@ -60,10 +60,18 @@ window.extractKrediyaWhatsappContext =
       if (!text) return { imei: "", cedula: "", requerimientoHint: "" };
 
       const imeiLabelMatch = text.match(
-        /\bimei[\s.:#-]*(\d{14,16})\b/i,
+        /\bimei[\s.:#-]*([\d\s-]{14,22})\b/i,
       );
       const imeiRawMatch = text.match(/\b(\d{14,16})\b/);
-      const imei = (imeiLabelMatch?.[1] || imeiRawMatch?.[1] || "").trim();
+      const rawImeiCandidate = (
+        imeiLabelMatch?.[1] ||
+        imeiRawMatch?.[1] ||
+        ""
+      ).replace(/\D/g, "");
+      const imei =
+        rawImeiCandidate.length >= 14 && rawImeiCandidate.length <= 16
+          ? rawImeiCandidate
+          : "";
 
       const withoutImeis = text.replace(/\b\d{14,16}\b/g, " ");
       const explicitCedulaMatch = withoutImeis.match(

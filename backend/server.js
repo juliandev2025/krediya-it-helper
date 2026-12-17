@@ -30,15 +30,34 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   );
 }
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-  },
-});
+const supabase =
+  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      })
+    : null;
 
 const app = express();
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (
+        !origin ||
+        origin.startsWith("chrome-extension://") ||
+        origin.startsWith("http://localhost:") ||
+        origin.startsWith("http://127.0.0.1:")
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error("Origen no permitido por CORS"));
+    },
+    methods: ["GET", "POST", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  }),
+);
 app.use(express.json({ limit: "12mb" }));
 
 async function uploadImageToStorage(imageDataUrl, folder = "cases") {
@@ -89,9 +108,9 @@ async function authenticateWorkspace(req, res, next) {
     return res.status(401).json({ error: "Token Bearer requerido" });
   }
 
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  if (!supabase) {
     console.error(
-      "[Auth] Variables SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY no cargadas.",
+      "[Auth] Cliente Supabase no inicializado (faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY).",
     );
     return res.status(500).json({
       error: "Configuración de Supabase incompleta en el servidor",
@@ -508,6 +527,10 @@ app.delete(
   },
 );
 
-app.listen(PORT, () => {
-  console.log(`Krediya IT Helper Backend escuchando en puerto ${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Krediya IT Helper Backend escuchando en puerto ${PORT}`);
+  });
+}
+
+export default app;
