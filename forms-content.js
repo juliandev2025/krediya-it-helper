@@ -139,6 +139,7 @@ function initFormsAutoFill(formLabel) {
     if (completed) return true;
     const emailDone = autoCheckEmailBox();
     const advisorDone = autoSelectAdvisor(formLabel);
+    injectImeiIfNeeded();
     if (emailDone && advisorDone) {
       finish();
       return true;
@@ -172,3 +173,62 @@ chrome.runtime.sendMessage({ type: "AUTH_GET_SESSION" }, (res) => {
     !chrome.runtime.lastError && res?.ok ? res.data?.formLabel : "";
   initFormsAutoFill(formLabel);
 });
+
+let imeiInjected = false;
+function injectImeiIfNeeded() {
+  if (imeiInjected) return;
+  chrome.storage.local.get(["krediya_last_case"], (data) => {
+    if (imeiInjected) return;
+    const caso = data?.krediya_last_case;
+    if (!caso?.imei || caso?.cedula) return;
+
+    const questions = document.querySelectorAll('[role="listitem"]');
+    let imeiInput = null;
+    let cedulaInput = null;
+
+    for (const q of questions) {
+      const heading = normalizeText(
+        q.querySelector('[role="heading"]')?.innerText || q.innerText || "",
+      );
+      const input = q.querySelector("input[type='text'], textarea");
+      if (!input) continue;
+
+      if (heading.includes("imei") || heading.includes("observacion")) {
+        imeiInput = input;
+        break;
+      }
+      if (heading.includes("cedula")) {
+        cedulaInput = input;
+      }
+    }
+
+    const targetInput = imeiInput || (cedulaInput && !cedulaInput.value ? cedulaInput : null);
+    if (targetInput) {
+      targetInput.value = caso.imei;
+      targetInput.dispatchEvent(new Event("input", { bubbles: true }));
+      targetInput.dispatchEvent(new Event("change", { bubbles: true }));
+      imeiInjected = true;
+    }
+  });
+}
+
+document.addEventListener(
+  "click",
+  (e) => {
+    const btn = e.target?.closest?.('[role="button"], button, input[type="submit"]');
+    if (!btn) return;
+    const text = normalizeText(btn.innerText || btn.value || "");
+    if (text.includes("enviar") || text.includes("submit")) {
+      autoCheckEmailBox();
+    }
+  },
+  true,
+);
+
+document.addEventListener(
+  "submit",
+  () => {
+    autoCheckEmailBox();
+  },
+  true,
+);

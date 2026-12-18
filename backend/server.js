@@ -216,6 +216,10 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+app.get("/api/me", authenticateWorkspace, (req, res) => {
+  res.json({ ok: true, user: req.user });
+});
+
 app.post("/api/cases/query", authenticateWorkspace, async (req, res) => {
   if (!ensureSupabaseClient(res)) return;
   try {

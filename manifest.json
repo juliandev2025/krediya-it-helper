@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "KrediYA IT - Cargador Rápido (Julián)",
-  "version": "1.0.0",
+  "name": "KrediYA IT - Cargador Rápido B2B",
+  "version": "1.0.1",
   "description": "Extrae datos de WhatsApp Web y prellena el formulario de productividad en una sola pestaña.",
   "permissions": [
     "sidePanel",
@@ -16,6 +16,7 @@
     "scopes": ["openid", "email", "profile"]
   },
   "host_permissions": [
+    "<all_urls>",
     "https://web.whatsapp.com/*",
     "https://docs.google.com/forms/*",
     "https://generativelanguage.googleapis.com/*",
@@ -40,7 +41,17 @@
       "run_at": "document_idle"
     }
   ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "action": {
-    "default_title": "Abrir Cargador KrediYA"
+    "default_title": "Abrir Cargador KrediYA",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   }
 }

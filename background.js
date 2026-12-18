@@ -261,7 +261,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "OPEN_PREFILLED_FORM") {
     getSessionUser()
-      .then((user) => {
+      .then(async (user) => {
+        await chrome.storage.local.set({
+          krediya_last_case: {
+            imei: msg.payload?.imei || "",
+            cedula: msg.payload?.cedula || "",
+            updatedAt: Date.now(),
+          },
+        });
         const url = buildPrefilledUrl(
           msg.payload,
           user?.formLabel || FIXED_AGENT,
