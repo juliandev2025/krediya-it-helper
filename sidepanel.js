@@ -695,23 +695,27 @@ ${combinedContext}
 }
 
 async function classifyWithAI({
-  chatTitle,
-  selectedText,
-  primaryText,
-  contextText,
-  quotedText,
-  recentMessages,
+  chatTitle = "",
+  selectedText = "",
+  primaryText = "",
+  contextText = "",
+  quotedText = "",
+  recentMessages = [],
 }) {
+  const cleanPayload = {
+    chatTitle: String(chatTitle ?? "").trim(),
+    selectedText: String(selectedText ?? "").trim(),
+    primaryText: String(primaryText ?? "").trim(),
+    contextText: String(contextText ?? "").trim(),
+    quotedText: String(quotedText ?? "").trim(),
+    recentMessages: Array.isArray(recentMessages)
+      ? recentMessages.map((m) => String(m ?? "").trim()).filter(Boolean)
+      : [],
+  };
+
   let backendErr = null;
   try {
-    return await sendBackendMessage("CLASSIFY_WHATSAPP_CASE", {
-      chatTitle,
-      selectedText,
-      primaryText,
-      contextText,
-      quotedText,
-      recentMessages,
-    });
+    return await sendBackendMessage("CLASSIFY_WHATSAPP_CASE", cleanPayload);
   } catch (err) {
     backendErr = err;
   }
@@ -720,12 +724,12 @@ async function classifyWithAI({
   if (apiKey) {
     return await analyzeWithGemini(
       apiKey,
-      chatTitle,
-      selectedText,
-      primaryText,
-      contextText,
-      quotedText,
-      recentMessages,
+      cleanPayload.chatTitle,
+      cleanPayload.selectedText,
+      cleanPayload.primaryText,
+      cleanPayload.contextText,
+      cleanPayload.quotedText,
+      cleanPayload.recentMessages,
     );
   }
 

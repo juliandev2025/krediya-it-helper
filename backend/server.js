@@ -226,6 +226,12 @@ app.post(
   authenticateWorkspace,
   async (req, res) => {
     try {
+      if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+        return res.status(400).json({
+          error: "Request body inválido: se esperaba un objeto JSON",
+        });
+      }
+
       const {
         chatTitle = "",
         selectedText = "",
@@ -233,31 +239,62 @@ app.post(
         contextText = "",
         quotedText = "",
         recentMessages = [],
-      } = req.body || {};
+      } = req.body;
 
-      const hasRecent =
-        Array.isArray(recentMessages) &&
-        recentMessages.some((m) => String(m || "").trim().length > 0);
-
-      if (
-        !selectedText &&
-        !primaryText &&
-        !contextText &&
-        !quotedText &&
-        !hasRecent
-      ) {
-        return res.status(400).json({
-          error: "Se requiere texto del caso para clasificar",
-        });
-      }
-
-      const result = await classifyWhatsappCase({
+      const stringFields = {
         chatTitle,
         selectedText,
         primaryText,
         contextText,
         quotedText,
-        recentMessages,
+      };
+      for (const [field, value] of Object.entries(stringFields)) {
+        if (value !== undefined && value !== null && typeof value !== "string") {
+          return res.status(400).json({
+            error: `Campo inválido: '${field}' debe ser string`,
+          });
+        }
+      }
+
+      if (
+        recentMessages !== undefined &&
+        recentMessages !== null &&
+        !Array.isArray(recentMessages)
+      ) {
+        return res.status(400).json({
+          error: "Campo inválido: 'recentMessages' debe ser un arreglo de strings",
+        });
+      }
+
+      const cleanChatTitle = String(chatTitle ?? "").trim();
+      const cleanSelectedText = String(selectedText ?? "").trim();
+      const cleanPrimaryText = String(primaryText ?? "").trim();
+      const cleanContextText = String(contextText ?? "").trim();
+      const cleanQuotedText = String(quotedText ?? "").trim();
+      const cleanRecentMessages = Array.isArray(recentMessages)
+        ? recentMessages.map((m) => String(m ?? "").trim()).filter(Boolean)
+        : [];
+
+      if (
+        !cleanSelectedText &&
+        !cleanPrimaryText &&
+        !cleanContextText &&
+        !cleanQuotedText &&
+        cleanRecentMessages.length === 0
+      ) {
+        return res.status(400).json({
+          error:
+            "Se requiere texto del caso para clasificar (selectedText, primaryText, contextText, quotedText y recentMessages están vacíos)",
+        });
+      }
+
+      const result = await classifyWhatsappCase({
+        chatTitle: cleanChatTitle,
+        selectedText: cleanSelectedText,
+        primaryText: cleanPrimaryText,
+        contextText: cleanContextText,
+        quotedText: cleanQuotedText,
+        recentMessages: cleanRecentMessages,
       });
 
       res.json({ ok: true, ...result });
