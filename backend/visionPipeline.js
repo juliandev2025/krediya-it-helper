@@ -3,8 +3,8 @@ import { GoogleGenAI, Type } from "@google/genai";
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const EXTRACTION_MODEL =
-  process.env.GEMINI_EXTRACTION_MODEL || "gemini-4-hydrogen";
-const VERIFY_MODEL = process.env.GEMINI_VERIFY_MODEL || "gemini-4-argon";
+  process.env.GEMINI_EXTRACTION_MODEL || "gemini-2.5-flash";
+const VERIFY_MODEL = process.env.GEMINI_VERIFY_MODEL || "gemini-2.5-flash";
 const EMBEDDING_MODEL =
   process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001";
 
