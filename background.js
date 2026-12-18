@@ -205,20 +205,28 @@ async function logoutGoogleWorkspace() {
   return null;
 }
 
-async function fetchBackendWithAuth(path, options = {}) {
+async function fetchBackendWithAuth(path, options = {}, timeoutMs = 15000) {
   let token = await getAuthToken(false);
   if (!token) {
     throw new Error("Sesión expirada. Inicia sesión nuevamente con Google.");
   }
-  const doFetch = (bearer) =>
-    fetch(`${API_BASE_URL}${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {}),
-        Authorization: `Bearer ${bearer}`,
-      },
-    });
+  const doFetch = async (bearer) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(`${API_BASE_URL}${path}`, {
+        ...options,
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options.headers || {}),
+          Authorization: `Bearer ${bearer}`,
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   let resp = await doFetch(token);
   if (resp.status === 401 && token) {
@@ -276,6 +284,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return openOrReuseFormTab(url);
       })
       .then((tab) => sendResponse({ ok: true, tabId: tab?.id }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === "CLASSIFY_WHATSAPP_CASE") {
+    fetchBackendWithAuth(
+      "/api/cases/classify",
+      {
+        method: "POST",
+        body: JSON.stringify(msg.payload || {}),
+      },
+      12000,
+    )
+      .then((data) => sendResponse({ ok: true, data }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }

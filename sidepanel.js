@@ -252,18 +252,21 @@ function detectRequerimiento(text) {
   // Reglas explícitas de prórroga; menciones genéricas ("para una prórroga")
   // quedan en "" para evitar inflar métricas falsas en la lista cerrada.
   if (
-    /prorroga.*(otorg|aprob|autoriz|conced)|(otorg|aprob|autoriz|conced).*prorroga/.test(
-      t,
-    )
-  ) {
-    return "Prorroga Otorgada";
-  }
-  if (
-    /prorroga.*(rechaz|negad|denegad|no procede)|(rechaz|negad|denegad|no procede).*prorroga/.test(
+    /\bprorroga\b/.test(t) &&
+    /(?:\brechaz|\bnegad|\bdenegad|\bno\s+procede|\bno\s+(?:se\s+|fue\s+)?(?:otorg|aprob|aprueb|autoriz|conced))/.test(
       t,
     )
   ) {
     return "Prorroga Rechazada";
+  }
+  if (
+    /\bprorroga\b/.test(t) &&
+    /(?:\botorg|\baprob|\baprueb|\bautoriz|\bconced)/.test(t)
+  ) {
+    return "Prorroga Otorgada";
+  }
+  if (/\bprorroga\b/.test(t)) {
+    return "";
   }
 
   if (
@@ -333,57 +336,83 @@ function detectRequerimiento(text) {
   return "";
 }
 
-async function analyzeWithGemini(apiKey, chatTitle, primaryText, contextText) {
+async function analyzeWithGemini(
+  apiKey,
+  chatTitle,
+  selectedText,
+  primaryText,
+  contextText,
+) {
   const endpoint =
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
   const prompt = `Eres un clasificador experto de soporte IT para tiendas KrediYA en Colombia, Argentina y Ecuador.
-Analiza el mensaje principal seleccionado y el contexto del chat de WhatsApp para extraer los datos del caso.
+Analiza el texto seleccionado, el mensaje principal y el contexto del chat de WhatsApp (incluyendo mensajes reenviados) para extraer los datos del caso.
 
 REGLAS ESTRICTAS:
-1. "cedula": Extrae el número de documento/cédula/DNI del cliente (6 a 11 dígitos, solo números, sin puntos ni espacios). NO confundas la cédula con un IMEI (15 dígitos) ni con un número de celular (ej. 10 dígitos que empiezan por 3 en Colombia o con prefijo +57). Prioriza el "Mensaje seleccionado". Si solo seleccionaste un IMEI y no hay cédula en el caso, devuelve "".
+1. "cedula": Extrae el número de documento/cédula/DNI del cliente (6 a 11 dígitos, solo números, sin puntos ni espacios). NO confundas la cédula con un IMEI (15 dígitos) ni con un número de celular (ej. 10 dígitos que empiezan por 3 en Colombia o con prefijo +57). Prioriza "Texto seleccionado" y "Mensaje principal". Si solo seleccionaste un IMEI y no hay cédula en el caso, devuelve "".
 2. "pais": Deduce entre "Colombia", "Argentina" o "Ecuador" según el grupo, prefijos telefónicos (+57 Colombia, +54 Argentina, +593 Ecuador) o jerga/tiendas (Claro, Éxito, WOM, Tigo -> Colombia; DNI -> Argentina).
-3. "requerimiento": Elige EXACTAMENTE UNA opción de esta lista cerrada que mejor describa la gestión real del caso:
-${JSON.stringify(VALID_REQUERIMIENTOS)}
+3. "requerimiento": Elige EXACTAMENTE UNA opción de esta lista cerrada que mejor describa la gestión real del caso, o "" si no hay resolución/evidencia suficiente:
+${JSON.stringify(["", ...VALID_REQUERIMIENTOS])}
+4. REGLA ESTRICTA PARA PRÓRROGAS:
+   - Solo asigna "Prorroga Otorgada" si hay evidencia explícita de aprobación, otorgamiento, autorización o concesión en el texto o hilo (ej. "prórroga otorgada", "se aprueba prórroga", "autorizada", "concedida").
+   - Solo asigna "Prorroga Rechazada" si hay evidencia explícita de rechazo, negación o denegación en el texto o hilo (ej. "prórroga rechazada", "negada", "denegada", "no procede", "no aprobada").
+   - Si solo dice "para una prórroga", "solicito prórroga" o menciona una prórroga sin resolución explícita, devuelve "" en "requerimiento". NO adivines ni asumas Otorgada o Rechazada.
 
 Nombre del grupo: "${chatTitle}"
 
-Mensaje seleccionado (prioridad alta):
+Texto seleccionado por el asesor:
+"""
+${selectedText}
+"""
+
+Mensaje principal (prioridad alta):
 """
 ${primaryText}
 """
 
-Contexto cercano en el hilo:
+Contexto cercano en el hilo (incluye mensajes reenviados):
 """
 ${contextText}
 """`;
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            cedula: { type: "STRING" },
-            pais: {
-              type: "STRING",
-              enum: ["Colombia", "Argentina", "Ecuador"],
-            },
-            requerimiento: { type: "STRING", enum: VALID_REQUERIMIENTOS },
-          },
-          required: ["cedula", "pais", "requerimiento"],
-        },
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
-    }),
-  });
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              cedula: { type: "STRING" },
+              pais: {
+                type: "STRING",
+                enum: ["Colombia", "Argentina", "Ecuador"],
+              },
+              requerimiento: {
+                type: "STRING",
+                enum: ["", ...VALID_REQUERIMIENTOS],
+              },
+            },
+            required: ["cedula", "pais", "requerimiento"],
+          },
+        },
+      }),
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!response.ok) {
     throw new Error(`API HTTP ${response.status}`);
@@ -392,6 +421,38 @@ ${contextText}
   const data = await response.json();
   const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   return JSON.parse(rawJson);
+}
+
+async function classifyWithAI({
+  chatTitle,
+  selectedText,
+  primaryText,
+  contextText,
+}) {
+  let backendErr = null;
+  try {
+    return await sendBackendMessage("CLASSIFY_WHATSAPP_CASE", {
+      chatTitle,
+      selectedText,
+      primaryText,
+      contextText,
+    });
+  } catch (err) {
+    backendErr = err;
+  }
+
+  const apiKey = els.apiKey?.value?.trim();
+  if (apiKey) {
+    return await analyzeWithGemini(
+      apiKey,
+      chatTitle,
+      selectedText,
+      primaryText,
+      contextText,
+    );
+  }
+
+  throw backendErr || new Error("IA no disponible");
 }
 
 async function readWhatsappDirect(tabId) {
@@ -474,57 +535,47 @@ async function captureFromWhatsapp() {
     "";
   if (els.imei) els.imei.value = imeiMatch;
 
-  const apiKey = els.apiKey?.value?.trim();
-  if (apiKey) {
-    try {
-      setStatus("Analizando caso con Gemini...");
-      const aiResult = await analyzeWithGemini(
-        apiKey,
-        res.chatTitle,
-        primary,
-        context,
-      );
+  try {
+    setStatus("Clasificando caso con IA...");
+    const aiResult = await classifyWithAI({
+      chatTitle: res.chatTitle || "",
+      selectedText,
+      primaryText: primary,
+      contextText: context,
+    });
 
-      const finalCedula =
-        aiResult.cedula ||
-        (isUserSelection ? localExtracted.cedula : "") ||
-        extractCedula(primary) ||
-        "";
-      if (els.cedula) els.cedula.value = finalCedula;
+    const finalCedula =
+      aiResult.cedula ||
+      (isUserSelection ? localExtracted.cedula : "") ||
+      extractCedula(primary) ||
+      "";
+    if (els.cedula) els.cedula.value = finalCedula;
 
-      if (aiResult.pais && els.pais) els.pais.value = aiResult.pais;
+    const finalPais = aiResult.pais || detectPais(res.chatTitle, fullContext);
+    if (finalPais && els.pais) els.pais.value = finalPais;
 
-      const aiReq =
-        aiResult.requerimiento &&
-        VALID_REQUERIMIENTOS.includes(aiResult.requerimiento)
-          ? aiResult.requerimiento
-          : "";
-      const finalReq =
-        aiReq ||
-        (selectedText ? detectRequerimiento(selectedText) : "") ||
-        detectRequerimiento(primary) ||
-        localExtracted.requerimientoHint ||
-        "";
-      if (els.requerimiento) {
-        els.requerimiento.value = finalReq || "";
-      }
-
-      const imeiNote = localExtracted.imei
-        ? ` | IMEI: ${localExtracted.imei}`
+    const finalReq =
+      aiResult.requerimiento &&
+      VALID_REQUERIMIENTOS.includes(aiResult.requerimiento)
+        ? aiResult.requerimiento
         : "";
-      const prorrogaPendiente =
-        !finalReq && /\bprorroga\b/.test(normalizeText(fullContext));
-      if (prorrogaPendiente) {
-        setStatus(
-          `Prórroga detectada: selecciona Otorgada o Rechazada (${res.chatTitle || "chat"})${imeiNote}.`,
-        );
-      } else {
-        setStatus(`IA completó el caso (${res.chatTitle || "chat"})${imeiNote}.`);
-      }
-      return true;
-    } catch (aiErr) {
-      console.warn("Fallo IA, usando detector local:", aiErr);
+    if (els.requerimiento) {
+      els.requerimiento.value = finalReq;
     }
+
+    const imeiNote = localExtracted.imei
+      ? ` | IMEI: ${localExtracted.imei}`
+      : "";
+    const prorrogaPendiente =
+      !finalReq && /\bprorroga\b/.test(normalizeText(fullContext));
+    if (prorrogaPendiente) {
+      setStatus("Prórroga sin resolución: elige Otorgada o Rechazada.");
+    } else {
+      setStatus(`IA completó el caso (${res.chatTitle || "chat"})${imeiNote}.`);
+    }
+    return true;
+  } catch (aiErr) {
+    console.warn("Fallo IA, usando detector local:", aiErr);
   }
 
   const cedula =
@@ -551,9 +602,7 @@ async function captureFromWhatsapp() {
   const prorrogaPendiente =
     !req && /\bprorroga\b/.test(normalizeText(fullContext));
   if (prorrogaPendiente) {
-    setStatus(
-      `Prórroga detectada: selecciona Otorgada o Rechazada (${res.chatTitle || "chat"})${imeiNote}.`,
-    );
+    setStatus("Prórroga sin resolución: elige Otorgada o Rechazada.");
   } else {
     setStatus(`Capturado desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`);
   }

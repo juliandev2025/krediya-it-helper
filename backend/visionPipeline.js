@@ -251,3 +251,113 @@ export async function runVisionQueryPipeline(
   );
   return { extracted, verification };
 }
+
+export const VALID_REQUERIMIENTOS = [
+  "Desbloqueo",
+  "Cambio De Numero",
+  "Calendario De Pagos",
+  "Estado de cuenta",
+  "Paz y salvo",
+  "Pago total Anticipado",
+  "Cambio de Imei y enrolamiento",
+  "Acuerdo de pago",
+  "Bloqueo por robo/perdida",
+  "Registro de pago",
+  "Formateos",
+  "Código OTP",
+  "Consulta Cambio Por Garantía",
+  "Soporte de venta (Plataforma)",
+  "Recompra",
+  "Cargue Éxito",
+  "Soporte enrolamiento Laptop",
+  "Revision de credito",
+  "Numero De Cliente y Contrato",
+  "Soporte de ventas (Enrolamiento)",
+  "Prorroga Otorgada",
+  "Prorroga Rechazada",
+  "Devoluciones",
+  "Eliminación de Equipos",
+  "Actualización de datos",
+  "Error Registro KrdYA",
+  "Venta Manual Claro",
+  "Apoyo PQR",
+];
+
+/**
+ * Clasifica un caso de WhatsApp (cédula, país y requerimiento) con reglas estrictas para prórrogas.
+ */
+export async function classifyWhatsappCase({
+  chatTitle = "",
+  selectedText = "",
+  primaryText = "",
+  contextText = "",
+}) {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY no configurada en el servidor");
+  }
+
+  const prompt = `Eres un clasificador experto de soporte IT para tiendas KrediYA en Colombia, Argentina y Ecuador.
+Analiza el texto seleccionado, el mensaje principal y el contexto del chat de WhatsApp (incluyendo mensajes reenviados) para extraer los datos del caso.
+
+REGLAS ESTRICTAS:
+1. "cedula": Extrae el número de documento/cédula/DNI del cliente (6 a 11 dígitos, solo números, sin puntos ni espacios). NO confundas la cédula con un IMEI (15 dígitos) ni con un número de celular (ej. 10 dígitos que empiezan por 3 en Colombia o con prefijo +57). Prioriza "Texto seleccionado" y "Mensaje principal". Si no hay cédula en el caso, devuelve "".
+2. "pais": Deduce entre "Colombia", "Argentina" o "Ecuador" según el nombre del grupo, prefijos telefónicos (+57 Colombia, +54 Argentina, +593 Ecuador) o jerga/tiendas (Claro, Éxito, WOM, Tigo -> Colombia; DNI -> Argentina).
+3. "requerimiento": Elige EXACTAMENTE UNA opción de esta lista cerrada que mejor describa la gestión real del caso, o "" si no hay resolución/evidencia suficiente:
+${JSON.stringify(["", ...VALID_REQUERIMIENTOS])}
+4. REGLA ESTRICTA PARA PRÓRROGAS:
+   - Solo asigna "Prorroga Otorgada" si hay evidencia explícita de aprobación, otorgamiento, autorización o concesión en el texto o hilo (ej. "prórroga otorgada", "se aprueba prórroga", "autorizada", "concedida").
+   - Solo asigna "Prorroga Rechazada" si hay evidencia explícita de rechazo, negación o denegación en el texto o hilo (ej. "prórroga rechazada", "negada", "denegada", "no procede", "no aprobada").
+   - Si solo dice "para una prórroga", "solicito prórroga" o menciona una prórroga sin resolución explícita, devuelve "" en "requerimiento". NO adivines ni asumas Otorgada o Rechazada.
+
+Nombre del grupo/chat: "${chatTitle}"
+
+Texto seleccionado por el asesor:
+"""
+${selectedText}
+"""
+
+Mensaje principal (prioridad alta):
+"""
+${primaryText}
+"""
+
+Contexto cercano en el hilo (incluye mensajes reenviados):
+"""
+${contextText}
+"""`;
+
+  const response = await ai.models.generateContent({
+    model: EXTRACTION_MODEL,
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    config: {
+      temperature: 0.1,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          cedula: { type: Type.STRING },
+          pais: {
+            type: Type.STRING,
+            enum: ["Colombia", "Argentina", "Ecuador"],
+          },
+          requerimiento: {
+            type: Type.STRING,
+            enum: ["", ...VALID_REQUERIMIENTOS],
+          },
+        },
+        required: ["cedula", "pais", "requerimiento"],
+      },
+    },
+  });
+
+  const parsed = JSON.parse(response.text || "{}");
+  return {
+    cedula: typeof parsed.cedula === "string" ? parsed.cedula.trim() : "",
+    pais: ["Colombia", "Argentina", "Ecuador"].includes(parsed.pais)
+      ? parsed.pais
+      : "",
+    requerimiento: VALID_REQUERIMIENTOS.includes(parsed.requerimiento)
+      ? parsed.requerimiento
+      : "",
+  };
+}

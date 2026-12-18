@@ -8,6 +8,7 @@ import {
   extractStructuredFromImage,
   embedCaseMetadata,
   runVisionQueryPipeline,
+  classifyWhatsappCase,
 } from "./visionPipeline.js";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -219,6 +220,38 @@ app.get("/health", (_req, res) => {
 app.get("/api/me", authenticateWorkspace, (req, res) => {
   res.json({ ok: true, user: req.user });
 });
+
+app.post(
+  "/api/cases/classify",
+  authenticateWorkspace,
+  async (req, res) => {
+    try {
+      const {
+        chatTitle = "",
+        selectedText = "",
+        primaryText = "",
+        contextText = "",
+      } = req.body || {};
+
+      if (!selectedText && !primaryText && !contextText) {
+        return res.status(400).json({
+          error: "Se requiere texto del caso para clasificar",
+        });
+      }
+
+      const result = await classifyWhatsappCase({
+        chatTitle,
+        selectedText,
+        primaryText,
+        contextText,
+      });
+
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  },
+);
 
 app.post("/api/cases/query", authenticateWorkspace, async (req, res) => {
   if (!ensureSupabaseClient(res)) return;
