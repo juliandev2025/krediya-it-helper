@@ -240,7 +240,9 @@ async function fetchBackendWithAuth(path, options = {}, timeoutMs = 15000) {
 
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw new Error(data.error || `HTTP ${resp.status}`);
+    const err = new Error(data.error || `HTTP ${resp.status}`);
+    err.status = resp.status;
+    throw err;
   }
   return data;
 }
@@ -298,7 +300,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       12000,
     )
       .then((data) => sendResponse({ ok: true, data }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err.message,
+          status: err.status || null,
+        }),
+      );
     return true;
   }
 

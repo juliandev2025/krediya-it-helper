@@ -93,9 +93,27 @@ window.extractKrediyaWhatsappContext =
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
       let requerimientoHint = "";
-      if (/imei/.test(normalized) && /(cambi|correg|modific|errad|mal)/.test(normalized)) {
+      if (
+        /(elimin|borr|quit|desvincul|baja|liber).*(equipo|dispositivo|celular|enrol)/.test(
+          normalized,
+        )
+      ) {
+        requerimientoHint = "Eliminación de Equipos";
+      } else if (
+        /\b(laptop|portatil|computador|notebook|pc)\b/.test(normalized) &&
+        /enrol/.test(normalized)
+      ) {
+        requerimientoHint = "Soporte enrolamiento Laptop";
+      } else if (
+        /imei/.test(normalized) &&
+        /(cambi|correg|modific|actualiz|errad|mal)/.test(normalized)
+      ) {
         requerimientoHint = "Cambio de Imei y enrolamiento";
       } else if (/enrol/.test(normalized) && /imei/.test(normalized)) {
+        requerimientoHint = "Cambio de Imei y enrolamiento";
+      } else if (
+        /(validar si esta enrol|no enrolado|reenrol)/.test(normalized)
+      ) {
         requerimientoHint = "Cambio de Imei y enrolamiento";
       } else if (/imei/.test(normalized) || imei) {
         requerimientoHint = "Cambio de Imei y enrolamiento";
@@ -104,6 +122,16 @@ window.extractKrediyaWhatsappContext =
       }
 
       return { imei, cedula, requerimientoHint };
+    }
+
+    function extractQuotedText(row) {
+      if (!row) return "";
+      const quotedEl =
+        row.querySelector('[data-testid="quoted-message"]') ||
+        row.querySelector('div[aria-label*="Mensaje citado"]') ||
+        row.querySelector('div[aria-label*="Cita"]') ||
+        row.querySelector("span.quoted-mention");
+      return quotedEl?.innerText?.trim() || "";
     }
 
     const chatTitle = getActiveChatTitle();
@@ -115,6 +143,8 @@ window.extractKrediyaWhatsappContext =
         primaryText: "",
         contextText: "",
         selectedText: "",
+        quotedText: "",
+        recentMessages: [],
         extracted: { imei: "", cedula: "", requerimientoHint: "" },
         source: "sin_chat_abierto",
       };
@@ -174,6 +204,11 @@ window.extractKrediyaWhatsappContext =
         }
       }
 
+      const recentMessages = allRows
+        .slice(-8)
+        .map((r) => parseMessageRow(r)?.text)
+        .filter(Boolean);
+      const quotedText = extractQuotedText(anchorRow);
       const extracted = extractStructuredHints(selectedText);
       return {
         ok: true,
@@ -181,6 +216,8 @@ window.extractKrediyaWhatsappContext =
         primaryText: selectedText,
         contextText: contextBlocks.join("\n---\n") || selectedText,
         selectedText,
+        quotedText,
+        recentMessages,
         extracted,
         source: "seleccion_usuario",
       };
@@ -191,6 +228,8 @@ window.extractKrediyaWhatsappContext =
       .map((r) => parseMessageRow(r)?.text)
       .filter(Boolean);
 
+    const latestRow = allRows[allRows.length - 1] || null;
+    const quotedText = extractQuotedText(latestRow);
     const latestPrimary = recentBlocks.slice(-2).join("\n");
     const extracted = extractStructuredHints(latestPrimary);
 
@@ -200,6 +239,8 @@ window.extractKrediyaWhatsappContext =
       primaryText: latestPrimary,
       contextText: recentBlocks.join("\n---\n"),
       selectedText: "",
+      quotedText,
+      recentMessages: recentBlocks,
       extracted,
       source: "ultimas_burbujas",
     };

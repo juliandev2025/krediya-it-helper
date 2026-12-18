@@ -85,6 +85,200 @@ const VALID_REQUERIMIENTOS = [
   "Apoyo PQR",
 ];
 
+const REQUIREMENT_CONTEXT = {
+  Desbloqueo: {
+    synonyms: [
+      "desbloqueo",
+      "desbloquear equipo",
+      "quitar bloqueo",
+      "activar equipo ya pagado",
+      "pin de bloqueo",
+      "clave personal",
+    ],
+    exclusions: "NO usar si el motivo es robo, hurto o extravío.",
+  },
+  "Cambio De Numero": {
+    synonyms: [
+      "cambio de número",
+      "cambiar teléfono",
+      "actualizar celular",
+      "nueva línea",
+      "cambió de sim",
+      "nuevo whatsapp",
+    ],
+    exclusions: "NO usar si solo actualiza correo, dirección o nombre.",
+  },
+  "Calendario De Pagos": {
+    synonyms: [
+      "calendario de pagos",
+      "plan de pagos",
+      "fechas de pago",
+      "próximo pago",
+      "cronograma de cuotas",
+    ],
+    exclusions: "NO usar si pregunta saldo total o valor de cuota (Estado de cuenta).",
+  },
+  "Estado de cuenta": {
+    synonyms: [
+      "estado de cuenta",
+      "cuánto debe",
+      "saldo pendiente",
+      "saldo actual",
+      "cuotas pendientes",
+      "fecha de corte",
+    ],
+    exclusions: "NO usar si envía comprobante para aplicar pago (Registro de pago) o pide liquidar todo (Pago total Anticipado).",
+  },
+  "Paz y salvo": {
+    synonyms: ["paz y salvo", "certificado de paz y salvo", "carta de cancelación"],
+    exclusions: "NO usar si apenas va a liquidar la deuda (Pago total Anticipado).",
+  },
+  "Pago total Anticipado": {
+    synonyms: [
+      "pago total anticipado",
+      "liquidar todo",
+      "cancelar totalidad",
+      "total para cancelar",
+      "liquidación total",
+    ],
+    exclusions: "NO usar si solo consulta saldo (Estado de cuenta).",
+  },
+  "Cambio de Imei y enrolamiento": {
+    synonyms: [
+      "enrolar",
+      "reenrolar",
+      "validar si está enrolado",
+      "actualizar IMEI",
+      "no enrolado",
+      "cambio de IMEI",
+    ],
+    exclusions: "NO usar si pide liberar/desvincular/baja de equipo (Eliminación de Equipos) o si es laptop/portátil/PC.",
+  },
+  "Acuerdo de pago": {
+    synonyms: ["acuerdo de pago", "convenio de pago", "refinanciación", "pactar cuotas"],
+    exclusions: "NO usar si solo envía comprobante (Registro de pago).",
+  },
+  "Bloqueo por robo/perdida": {
+    synonyms: ["robo", "hurto", "robaron", "pérdida", "extravío", "bloquear por robo"],
+    exclusions: "NO usar si piden desbloquear/activar equipo (Desbloqueo).",
+  },
+  "Registro de pago": {
+    synonyms: [
+      "registro de pago",
+      "registrar pago",
+      "aplicar pago",
+      "comprobante de pago",
+      "soporte de pago",
+      "voucher",
+      "consignación",
+      "pago no aplicado",
+    ],
+    exclusions: "NO usar si solo pregunta saldo (Estado de cuenta) o liquidación total (Pago total Anticipado).",
+  },
+  Formateos: {
+    synonyms: ["formateo", "formatear", "hard reset", "reiniciar de fábrica"],
+    exclusions: "NO usar si es liberación definitiva (Eliminación de Equipos).",
+  },
+  "Código OTP": {
+    synonyms: ["código OTP", "OTP", "código de verificación", "no llega el código"],
+    exclusions: "NO usar si es PIN de desbloqueo de pantalla (Desbloqueo).",
+  },
+  "Consulta Cambio Por Garantía": {
+    synonyms: ["cambio por garantía", "garantía del equipo", "falla de fábrica"],
+    exclusions: "NO usar si es devolución por retracto (Devoluciones).",
+  },
+  "Soporte de venta (Plataforma)": {
+    synonyms: ["soporte de venta", "error en plataforma", "instancia de venta", "portal de ventas"],
+    exclusions: "Separar de Venta Manual Claro si menciona Claro o carga manual.",
+  },
+  Recompra: {
+    synonyms: ["recompra", "retanqueo", "segundo crédito", "renovar crédito"],
+    exclusions: "NO usar si es estudio inicial de cupo (Revision de credito).",
+  },
+  "Cargue Éxito": {
+    synonyms: ["cargue éxito", "carga éxito", "venta éxito", "almacenes éxito"],
+    exclusions: "Solo para ventas/cargues de Éxito.",
+  },
+  "Soporte enrolamiento Laptop": {
+    synonyms: ["enrolamiento laptop", "laptop", "portátil", "computador", "PC"],
+    exclusions: "Usar siempre que mencione portátil/laptop/PC.",
+  },
+  "Revision de credito": {
+    synonyms: ["revisión de crédito", "estudio de crédito", "validar cupo"],
+    exclusions: "NO usar si es recompra.",
+  },
+  "Numero De Cliente y Contrato": {
+    synonyms: ["número de cliente", "número de contrato", "consultar contrato"],
+    exclusions: "NO usar si solo consulta saldo.",
+  },
+  "Soporte de ventas (Enrolamiento)": {
+    synonyms: ["soporte de ventas enrolamiento", "QR de enrolamiento", "app de enrolamiento"],
+    exclusions: "NO usar si es laptop/PC ni si pide liberar/quitar enrolamiento.",
+  },
+  "Prorroga Otorgada": {
+    synonyms: ["prórroga otorgada", "prórroga aprobada", "prórroga autorizada", "prórroga concedida"],
+    exclusions: "Exigir confirmación explícita; si solo solicita prórroga, devolver ''.",
+  },
+  "Prorroga Rechazada": {
+    synonyms: ["prórroga rechazada", "prórroga negada", "prórroga denegada", "no procede prórroga"],
+    exclusions: "Exigir confirmación explícita; si solo solicita prórroga, devolver ''.",
+  },
+  Devoluciones: {
+    synonyms: ["devolución", "devoluciones", "retracto", "reversar venta"],
+    exclusions: "NO usar si es garantía.",
+  },
+  "Eliminación de Equipos": {
+    synonyms: ["liberación de equipo", "liberar equipo", "desvincular", "quitar enrolamiento", "baja de equipo"],
+    exclusions: "Excluir si es solo enrolar, activar o cambiar IMEI.",
+  },
+  "Actualización de datos": {
+    synonyms: ["actualización de datos", "actualizar correo", "cambiar email", "corregir nombre"],
+    exclusions: "NO usar si es cambio de número celular.",
+  },
+  "Error Registro KrdYA": {
+    synonyms: ["error registro KrdYA", "no deja registrar en KrdYA", "falla registro KrdYA"],
+    exclusions: "NO usar para errores generales de plataforma sin KrdYA.",
+  },
+  "Venta Manual Claro": {
+    synonyms: ["venta manual claro", "carga manual claro", "claro manual"],
+    exclusions: "Separar explícitamente de Soporte de venta (Plataforma).",
+  },
+  "Apoyo PQR": {
+    synonyms: ["PQR", "queja", "reclamo", "derecho de petición"],
+    exclusions: "Solo quejas o reclamos formales.",
+  },
+};
+
+function normalizeMatchText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const NORMALIZED_REQUERIMIENTO_MAP = new Map(
+  VALID_REQUERIMIENTOS.map((item) => [normalizeMatchText(item), item]),
+);
+
+function matchValidRequerimiento(rawValue) {
+  const norm = normalizeMatchText(rawValue);
+  if (!norm) return "";
+  return NORMALIZED_REQUERIMIENTO_MAP.get(norm) || "";
+}
+
+function hasProrrogaResolution(text) {
+  const norm = normalizeMatchText(text);
+  if (!/\bprorroga\b/.test(norm)) return true;
+  const approved = /(?:\botorg|\baprob|\baprueb|\bautoriz|\bconced)/.test(norm);
+  const rejected =
+    /(?:\brechaz|\bnegad|\bdenegad|\bno\s+procede|\bno\s+(?:se\s+|fue\s+)?(?:otorg|aprob|aprueb|autoriz|conced))/.test(
+      norm,
+    );
+  return approved || rejected;
+}
+
 function getLocalDateKey() {
   const now = new Date();
   const year = now.getFullYear();
@@ -237,18 +431,32 @@ function detectTienda(chatTitle) {
 
 function detectRequerimiento(text) {
   if (!text) return "";
-  const t = normalizeText(text);
+  const t = normalizeMatchText(text);
 
-  if (/\blaptop\b|\bportatil\b|\bcomputador/.test(t))
+  if (/\blaptop\b|\bportatil\b|\bcomputador|\bnotebook\b|\bpc\b/.test(t))
     return "Soporte enrolamiento Laptop";
-  if (/venta manual.*claro|claro.*venta manual/.test(t))
+  if (
+    /(venta manual|carga manual).*\bclaro\b|\bclaro\b.*(venta manual|carga manual)|\bcargar venta claro\b/.test(
+      t,
+    )
+  )
     return "Venta Manual Claro";
-  if (/cargue\s*exito/.test(t)) return "Cargue Éxito";
-  if (/error.*registro|no deja registrar/.test(t))
+  if (/cargu?e\s*exito|almacenes?\s*exito/.test(t)) return "Cargue Éxito";
+  if (/error.*registro.*krdya|krdya.*registro|no deja registrar.*krdya|error.*registro|no deja registrar/.test(t))
     return "Error Registro KrdYA";
-  if (/(elimin|borr|quit).*(equipo|dispositivo|celular)/.test(t))
+
+  // Eliminación de Equipos vs Cambio de Imei y enrolamiento / Soporte de ventas (Enrolamiento)
+  if (
+    /(liberacion de equipo|liberar equipo|desvincular|quitar enrolamiento|baja de equipo)/.test(
+      t,
+    ) ||
+    /(elimin|borr|quit).*(equipo|dispositivo|celular|enrol)/.test(t)
+  ) {
     return "Eliminación de Equipos";
-  if (/devoluci|retracto/.test(t)) return "Devoluciones";
+  }
+
+  if (/devoluci|retracto|reversar venta/.test(t)) return "Devoluciones";
+
   // Reglas explícitas de prórroga; menciones genéricas ("para una prórroga")
   // quedan en "" para evitar inflar métricas falsas en la lista cerrada.
   if (
@@ -282,15 +490,19 @@ function detectRequerimiento(text) {
     return "Actualización de datos";
   }
 
-  if (/imei/.test(t) && /(cambi|correg|modific|errad|mal)/.test(t))
+  if (
+    /(reenrol|validar si esta enrol|no enrolad|actualizar imei)/.test(t) ||
+    (/imei/.test(t) && /(cambi|correg|modific|actualiz|errad|mal)/.test(t)) ||
+    (/enrol/.test(t) && /imei/.test(t)) ||
+    /imei/.test(t)
+  ) {
     return "Cambio de Imei y enrolamiento";
-  if (/enrol/.test(t) && /imei/.test(t)) return "Cambio de Imei y enrolamiento";
+  }
   if (/enrol/.test(t)) return "Soporte de ventas (Enrolamiento)";
-  if (/imei/.test(t)) return "Cambio de Imei y enrolamiento";
 
   if (/robo|hurto|perdid|extravi|robaron/.test(t))
     return "Bloqueo por robo/perdida";
-  if (/desbloque|bloquead|pin de bloqueo|clave personal/.test(t))
+  if (/desbloque|activar equipo|bloquead|pin de bloqueo|clave personal/.test(t))
     return "Desbloqueo";
   if (/\botp\b|codigo de verificacion|no llega el codigo|\bcodigo\b/.test(t))
     return "Código OTP";
@@ -300,30 +512,28 @@ function detectRequerimiento(text) {
 
   if (/paz y salvo/.test(t)) return "Paz y salvo";
   if (
-    /pago\s*(total|anticipado)|liquidar total|cancelar totalidad|total para cancelar|saldo para cancelar total/.test(
+    /pago\s*(total|anticipado)|liquidar tod|cancelar totalidad|total para cancelar|saldo para cancelar total/.test(
       t,
     )
   )
     return "Pago total Anticipado";
   if (/acuerdo de pago|convenio/.test(t)) return "Acuerdo de pago";
   if (
-    /calendario|plan de pago|fechas? de pago|fecha de corte|cuando paga|proximo pago/.test(
+    /(registr|aplic|soporte|comprobante).*(pago|abono|cuota)|voucher|consignacion|pago fue aplicado|pago no aplicado/.test(
       t,
     )
   )
-    return "Calendario De Pagos";
+    return "Registro de pago";
   if (
-    /estado de cuenta|cuanto debe|saldo pendiente|saldo restante|saldo actual|valor (?:de la )?cuota|cuotas? (?:pagas|pagadas|pendientes)|cuantas cuotas/.test(
+    /estado de cuenta|cuanto debe|saldo pendiente|saldo restante|saldo actual|fecha de corte|valor (?:de la )?cuota|cuotas? (?:pagas|pagadas|pendientes)|cuantas cuotas/.test(
       t,
     )
   )
     return "Estado de cuenta";
   if (
-    /(registr|aplic|soporte|comprobante).*(pago|abono|cuota)|pago fue aplicado/.test(
-      t,
-    )
+    /calendario|plan de pago|fechas? de pago|cuando paga|proximo pago/.test(t)
   )
-    return "Registro de pago";
+    return "Calendario De Pagos";
   if (/contrato|numero de cliente/.test(t))
     return "Numero De Cliente y Contrato";
   if (/revision.*credito|estudio.*credito|cupo/.test(t))
@@ -342,22 +552,43 @@ async function analyzeWithGemini(
   selectedText,
   primaryText,
   contextText,
+  quotedText = "",
+  recentMessages = [],
 ) {
   const endpoint =
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
+  const recentText = Array.isArray(recentMessages)
+    ? recentMessages.filter(Boolean).join("\n---\n")
+    : String(recentMessages || "");
+  const combinedContext = [quotedText, contextText, recentText]
+    .filter(Boolean)
+    .join("\n---\n");
+  const fullCaseText = [selectedText, primaryText, combinedContext]
+    .filter(Boolean)
+    .join("\n");
+
+  const dictionaryText = VALID_REQUERIMIENTOS.map((cat) => {
+    const info = REQUIREMENT_CONTEXT[cat] || { synonyms: [], exclusions: "" };
+    return `- "${cat}": sinónimos/frases=[${info.synonyms.join(", ")}]. Exclusiones: ${info.exclusions}`;
+  }).join("\n");
+
   const prompt = `Eres un clasificador experto de soporte IT para tiendas KrediYA en Colombia, Argentina y Ecuador.
-Analiza el texto seleccionado, el mensaje principal y el contexto del chat de WhatsApp (incluyendo mensajes reenviados) para extraer los datos del caso.
+Analiza el texto seleccionado, mensaje citado, mensaje principal y mensajes recientes del chat de WhatsApp para extraer los datos del caso.
 
 REGLAS ESTRICTAS:
 1. "cedula": Extrae el número de documento/cédula/DNI del cliente (6 a 11 dígitos, solo números, sin puntos ni espacios). NO confundas la cédula con un IMEI (15 dígitos) ni con un número de celular (ej. 10 dígitos que empiezan por 3 en Colombia o con prefijo +57). Prioriza "Texto seleccionado" y "Mensaje principal". Si solo seleccionaste un IMEI y no hay cédula en el caso, devuelve "".
 2. "pais": Deduce entre "Colombia", "Argentina" o "Ecuador" según el grupo, prefijos telefónicos (+57 Colombia, +54 Argentina, +593 Ecuador) o jerga/tiendas (Claro, Éxito, WOM, Tigo -> Colombia; DNI -> Argentina).
 3. "requerimiento": Elige EXACTAMENTE UNA opción de esta lista cerrada que mejor describa la gestión real del caso, o "" si no hay resolución/evidencia suficiente:
 ${JSON.stringify(["", ...VALID_REQUERIMIENTOS])}
-4. REGLA ESTRICTA PARA PRÓRROGAS:
-   - Solo asigna "Prorroga Otorgada" si hay evidencia explícita de aprobación, otorgamiento, autorización o concesión en el texto o hilo (ej. "prórroga otorgada", "se aprueba prórroga", "autorizada", "concedida").
-   - Solo asigna "Prorroga Rechazada" si hay evidencia explícita de rechazo, negación o denegación en el texto o hilo (ej. "prórroga rechazada", "negada", "denegada", "no procede", "no aprobada").
-   - Si solo dice "para una prórroga", "solicito prórroga" o menciona una prórroga sin resolución explícita, devuelve "" en "requerimiento". NO adivines ni asumas Otorgada o Rechazada.
+4. "confidence": Número entre 0 y 1 indicando tu confianza en "requerimiento" (si no hay evidencia clara, usa < 0.65).
+5. REGLA ESTRICTA PARA PRÓRROGAS:
+   - Solo asigna "Prorroga Otorgada" si hay evidencia explícita de aprobación, otorgamiento, autorización o concesión en el texto o hilo.
+   - Solo asigna "Prorroga Rechazada" si hay evidencia explícita de rechazo, negación o denegación en el texto o hilo.
+   - Si solo dice "para una prórroga" o solicita prórroga sin resolución explícita, devuelve "" en "requerimiento" y confidence < 0.65.
+
+DICCIONARIO SEMÁNTICO Y DESAMBIGUACIÓN:
+${dictionaryText}
 
 Nombre del grupo: "${chatTitle}"
 
@@ -366,14 +597,19 @@ Texto seleccionado por el asesor:
 ${selectedText}
 """
 
+Mensaje citado:
+"""
+${quotedText}
+"""
+
 Mensaje principal (prioridad alta):
 """
 ${primaryText}
 """
 
-Contexto cercano en el hilo (incluye mensajes reenviados):
+Mensajes recientes / contexto cercano:
 """
-${contextText}
+${combinedContext}
 """`;
 
   const controller = new AbortController();
@@ -404,8 +640,9 @@ ${contextText}
                 type: "STRING",
                 enum: ["", ...VALID_REQUERIMIENTOS],
               },
+              confidence: { type: "NUMBER" },
             },
-            required: ["cedula", "pais", "requerimiento"],
+            required: ["cedula", "pais", "requerimiento", "confidence"],
           },
         },
       }),
@@ -415,12 +652,46 @@ ${contextText}
   }
 
   if (!response.ok) {
-    throw new Error(`API HTTP ${response.status}`);
+    const err = new Error(`API HTTP ${response.status}`);
+    err.status = response.status;
+    throw err;
   }
 
   const data = await response.json();
   const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  return JSON.parse(rawJson);
+  const parsed = JSON.parse(rawJson || "{}");
+  const confidence =
+    typeof parsed.confidence === "number" && Number.isFinite(parsed.confidence)
+      ? Math.max(0, Math.min(1, parsed.confidence))
+      : 0;
+  let requerimiento = matchValidRequerimiento(parsed.requerimiento);
+  const prorrogaSinResolucion =
+    /\bprorroga\b/.test(normalizeMatchText(fullCaseText)) &&
+    !hasProrrogaResolution(fullCaseText);
+  let needsManualReview = false;
+  if (
+    confidence < 0.65 ||
+    prorrogaSinResolucion ||
+    ((requerimiento === "Prorroga Otorgada" ||
+      requerimiento === "Prorroga Rechazada") &&
+      !hasProrrogaResolution(fullCaseText))
+  ) {
+    requerimiento = "";
+    needsManualReview = true;
+  } else if (!requerimiento) {
+    needsManualReview = true;
+  }
+
+  return {
+    cedula: typeof parsed.cedula === "string" ? parsed.cedula.trim() : "",
+    pais: ["Colombia", "Argentina", "Ecuador"].includes(parsed.pais)
+      ? parsed.pais
+      : "",
+    requerimiento,
+    confidence,
+    needsManualReview,
+    source: "ai",
+  };
 }
 
 async function classifyWithAI({
@@ -428,6 +699,8 @@ async function classifyWithAI({
   selectedText,
   primaryText,
   contextText,
+  quotedText,
+  recentMessages,
 }) {
   let backendErr = null;
   try {
@@ -436,6 +709,8 @@ async function classifyWithAI({
       selectedText,
       primaryText,
       contextText,
+      quotedText,
+      recentMessages,
     });
   } catch (err) {
     backendErr = err;
@@ -449,6 +724,8 @@ async function classifyWithAI({
       selectedText,
       primaryText,
       contextText,
+      quotedText,
+      recentMessages,
     );
   }
 
@@ -512,9 +789,16 @@ async function captureFromWhatsapp() {
   }
 
   const selectedText = (res.selectedText || "").trim();
+  const quotedText = (res.quotedText || "").trim();
+  const recentMessages = Array.isArray(res.recentMessages)
+    ? res.recentMessages.map((m) => String(m || "").trim()).filter(Boolean)
+    : [];
   const primary = (selectedText || res.primaryText || "").trim();
   const context = (res.contextText || "").trim();
-  const fullContext = `${primary}\n${context}`.trim();
+  const fullContext = [primary, quotedText, context, ...recentMessages]
+    .filter(Boolean)
+    .join("\n")
+    .trim();
   const isUserSelection = res.source === "seleccion_usuario" || Boolean(selectedText);
   const localExtracted = res.extracted || {};
 
@@ -535,6 +819,7 @@ async function captureFromWhatsapp() {
     "";
   if (els.imei) els.imei.value = imeiMatch;
 
+  let backendFailInfo = "";
   try {
     setStatus("Clasificando caso con IA...");
     const aiResult = await classifyWithAI({
@@ -542,6 +827,8 @@ async function captureFromWhatsapp() {
       selectedText,
       primaryText: primary,
       contextText: context,
+      quotedText,
+      recentMessages,
     });
 
     const finalCedula =
@@ -554,11 +841,7 @@ async function captureFromWhatsapp() {
     const finalPais = aiResult.pais || detectPais(res.chatTitle, fullContext);
     if (finalPais && els.pais) els.pais.value = finalPais;
 
-    const finalReq =
-      aiResult.requerimiento &&
-      VALID_REQUERIMIENTOS.includes(aiResult.requerimiento)
-        ? aiResult.requerimiento
-        : "";
+    const finalReq = matchValidRequerimiento(aiResult.requerimiento);
     if (els.requerimiento) {
       els.requerimiento.value = finalReq;
     }
@@ -567,15 +850,24 @@ async function captureFromWhatsapp() {
       ? ` | IMEI: ${localExtracted.imei}`
       : "";
     const prorrogaPendiente =
-      !finalReq && /\bprorroga\b/.test(normalizeText(fullContext));
+      !finalReq && /\bprorroga\b/.test(normalizeMatchText(fullContext));
     if (prorrogaPendiente) {
-      setStatus("Prórroga sin resolución: elige Otorgada o Rechazada.");
+      setStatus(
+        "Revisión manual: prórroga sin resolución (elige Otorgada o Rechazada).",
+      );
+    } else if (aiResult.needsManualReview || !finalReq) {
+      setStatus(
+        `Revisión manual (${res.chatTitle || "chat"})${imeiNote}: selecciona el requerimiento.`,
+      );
     } else {
-      setStatus(`IA completó el caso (${res.chatTitle || "chat"})${imeiNote}.`);
+      setStatus(`IA (${res.chatTitle || "chat"})${imeiNote}.`);
     }
     return true;
   } catch (aiErr) {
     console.warn("Fallo IA, usando detector local:", aiErr);
+    backendFailInfo = aiErr?.status
+      ? `HTTP ${aiErr.status}`
+      : aiErr?.message || "sin respuesta";
   }
 
   const cedula =
@@ -583,11 +875,13 @@ async function captureFromWhatsapp() {
     extractCedula(primary) ||
     (isUserSelection ? "" : extractCedula(context));
   const pais = detectPais(res.chatTitle, fullContext);
-  const req =
+  const req = matchValidRequerimiento(
     (selectedText ? detectRequerimiento(selectedText) : "") ||
-    detectRequerimiento(primary) ||
-    localExtracted.requerimientoHint ||
-    (isUserSelection ? "" : detectRequerimiento(fullContext));
+      (quotedText ? detectRequerimiento(quotedText) : "") ||
+      detectRequerimiento(primary) ||
+      localExtracted.requerimientoHint ||
+      (isUserSelection ? "" : detectRequerimiento(fullContext)),
+  );
 
   if (els.cedula) els.cedula.value = cedula;
   if (pais && els.pais) els.pais.value = pais;
@@ -600,11 +894,19 @@ async function captureFromWhatsapp() {
       : "últimos mensajes";
   const imeiNote = localExtracted.imei ? ` | IMEI: ${localExtracted.imei}` : "";
   const prorrogaPendiente =
-    !req && /\bprorroga\b/.test(normalizeText(fullContext));
+    !req && /\bprorroga\b/.test(normalizeMatchText(fullContext));
   if (prorrogaPendiente) {
-    setStatus("Prórroga sin resolución: elige Otorgada o Rechazada.");
+    setStatus(
+      `Revisión manual (Fallback, ${backendFailInfo}): prórroga sin resolución.`,
+    );
+  } else if (!req) {
+    setStatus(
+      `Revisión manual (Fallback, ${backendFailInfo}) desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`,
+    );
   } else {
-    setStatus(`Capturado desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`);
+    setStatus(
+      `Fallback (${backendFailInfo}) desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`,
+    );
   }
   return true;
 }
@@ -944,9 +1246,9 @@ function sendBackendMessage(type, payload) {
         return reject(new Error(chrome.runtime.lastError.message));
       }
       if (!res?.ok) {
-        return reject(
-          new Error(res?.error || "Error en comunicación con backend"),
-        );
+        const err = new Error(res?.error || "Error en comunicación con backend");
+        if (res?.status) err.status = res.status;
+        return reject(err);
       }
       resolve(res.data);
     });

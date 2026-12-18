@@ -231,9 +231,21 @@ app.post(
         selectedText = "",
         primaryText = "",
         contextText = "",
+        quotedText = "",
+        recentMessages = [],
       } = req.body || {};
 
-      if (!selectedText && !primaryText && !contextText) {
+      const hasRecent =
+        Array.isArray(recentMessages) &&
+        recentMessages.some((m) => String(m || "").trim().length > 0);
+
+      if (
+        !selectedText &&
+        !primaryText &&
+        !contextText &&
+        !quotedText &&
+        !hasRecent
+      ) {
         return res.status(400).json({
           error: "Se requiere texto del caso para clasificar",
         });
@@ -244,6 +256,8 @@ app.post(
         selectedText,
         primaryText,
         contextText,
+        quotedText,
+        recentMessages,
       });
 
       res.json({ ok: true, ...result });
