@@ -249,8 +249,22 @@ function detectRequerimiento(text) {
   if (/(elimin|borr|quit).*(equipo|dispositivo|celular)/.test(t))
     return "Eliminación de Equipos";
   if (/devoluci|retracto/.test(t)) return "Devoluciones";
-  if (/prorroga.*(otorg|aprob)/.test(t)) return "Prorroga Otorgada";
-  if (/prorroga.*(rechaz|negad)/.test(t)) return "Prorroga Rechazada";
+  // Reglas explícitas de prórroga; menciones genéricas ("para una prórroga")
+  // quedan en "" para evitar inflar métricas falsas en la lista cerrada.
+  if (
+    /prorroga.*(otorg|aprob|autoriz|conced)|(otorg|aprob|autoriz|conced).*prorroga/.test(
+      t,
+    )
+  ) {
+    return "Prorroga Otorgada";
+  }
+  if (
+    /prorroga.*(rechaz|negad|denegad|no procede)|(rechaz|negad|denegad|no procede).*prorroga/.test(
+      t,
+    )
+  ) {
+    return "Prorroga Rechazada";
+  }
 
   if (
     /(cambi|actualiz|modific|nuev).*(numer|linea|cel|telef|whatsapp|sim)/.test(
@@ -437,9 +451,9 @@ async function captureFromWhatsapp() {
   }
 
   const selectedText = (res.selectedText || "").trim();
-  const primary = selectedText || res.primaryText || "";
-  const context = res.contextText || "";
-  const fullContext = `${primary}\n${context}`;
+  const primary = (selectedText || res.primaryText || "").trim();
+  const context = (res.contextText || "").trim();
+  const fullContext = `${primary}\n${context}`.trim();
   const isUserSelection = res.source === "seleccion_usuario" || Boolean(selectedText);
   const localExtracted = res.extracted || {};
 
@@ -498,7 +512,15 @@ async function captureFromWhatsapp() {
       const imeiNote = localExtracted.imei
         ? ` | IMEI: ${localExtracted.imei}`
         : "";
-      setStatus(`IA completó el caso (${res.chatTitle || "chat"})${imeiNote}.`);
+      const prorrogaPendiente =
+        !finalReq && /\bprorroga\b/.test(normalizeText(fullContext));
+      if (prorrogaPendiente) {
+        setStatus(
+          `Prórroga detectada: selecciona Otorgada o Rechazada (${res.chatTitle || "chat"})${imeiNote}.`,
+        );
+      } else {
+        setStatus(`IA completó el caso (${res.chatTitle || "chat"})${imeiNote}.`);
+      }
       return true;
     } catch (aiErr) {
       console.warn("Fallo IA, usando detector local:", aiErr);
@@ -526,7 +548,15 @@ async function captureFromWhatsapp() {
       ? "hilo del caso"
       : "últimos mensajes";
   const imeiNote = localExtracted.imei ? ` | IMEI: ${localExtracted.imei}` : "";
-  setStatus(`Capturado desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`);
+  const prorrogaPendiente =
+    !req && /\bprorroga\b/.test(normalizeText(fullContext));
+  if (prorrogaPendiente) {
+    setStatus(
+      `Prórroga detectada: selecciona Otorgada o Rechazada (${res.chatTitle || "chat"})${imeiNote}.`,
+    );
+  } else {
+    setStatus(`Capturado desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`);
+  }
   return true;
 }
 
