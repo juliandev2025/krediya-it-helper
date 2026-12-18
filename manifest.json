@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "KrediYA IT - Cargador Rápido B2B",
-  "version": "1.0.1",
+  "name": "KrediYA - Cargador Rápido",
+  "version": "1.0.2",
   "description": "Extrae datos de WhatsApp Web y prellena el formulario de productividad en una sola pestaña.",
   "permissions": [
     "sidePanel",
