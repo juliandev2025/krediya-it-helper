@@ -239,6 +239,7 @@ app.post(
         contextText = "",
         quotedText = "",
         recentMessages = [],
+        hasImageAttachment = false,
       } = req.body;
 
       const stringFields = {
@@ -272,8 +273,17 @@ app.post(
       const cleanContextText = String(contextText ?? "").trim();
       const cleanQuotedText = String(quotedText ?? "").trim();
       const cleanRecentMessages = Array.isArray(recentMessages)
-        ? recentMessages.map((m) => String(m ?? "").trim()).filter(Boolean)
+        ? recentMessages
+            .map((m) => String(m ?? "").trim())
+            .filter(Boolean)
+            .slice(-4)
         : [];
+      const cleanHasImageAttachment =
+        typeof hasImageAttachment === "boolean"
+          ? hasImageAttachment
+          : typeof hasImageAttachment === "string"
+            ? hasImageAttachment.trim()
+            : Boolean(hasImageAttachment);
 
       if (
         !cleanSelectedText &&
@@ -295,6 +305,7 @@ app.post(
         contextText: cleanContextText,
         quotedText: cleanQuotedText,
         recentMessages: cleanRecentMessages,
+        hasImageAttachment: cleanHasImageAttachment,
       });
 
       res.json({ ok: true, ...result });

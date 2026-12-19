@@ -554,12 +554,13 @@ async function analyzeWithGemini(
   contextText,
   quotedText = "",
   recentMessages = [],
+  hasImageAttachment = false,
 ) {
   const endpoint =
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
   const recentText = Array.isArray(recentMessages)
-    ? recentMessages.filter(Boolean).join("\n---\n")
+    ? recentMessages.filter(Boolean).slice(-4).join("\n---\n")
     : String(recentMessages || "");
   const combinedContext = [quotedText, contextText, recentText]
     .filter(Boolean)
@@ -582,15 +583,19 @@ REGLAS ESTRICTAS:
 3. "requerimiento": Elige EXACTAMENTE UNA opción de esta lista cerrada que mejor describa la gestión real del caso, o "" si no hay resolución/evidencia suficiente:
 ${JSON.stringify(["", ...VALID_REQUERIMIENTOS])}
 4. "confidence": Número entre 0 y 1 indicando tu confianza en "requerimiento" (si no hay evidencia clara, usa < 0.65).
-5. REGLA ESTRICTA PARA PRÓRROGAS:
+5. "evidenceSpan": Cita textual breve (máximo 140 caracteres) del mensaje que justifica el requerimiento elegido, o "" si no hay evidencia.
+6. "needsManualReview": true si hay ambigüedad, falta evidencia suficiente, confidence < 0.65, o es una prórroga sin resolución explícita; false en caso contrario.
+7. "reason": Explicación breve (1 frase) de por qué se eligió ese requerimiento o por qué requiere revisión manual.
+8. REGLA ESTRICTA PARA PRÓRROGAS:
    - Solo asigna "Prorroga Otorgada" si hay evidencia explícita de aprobación, otorgamiento, autorización o concesión en el texto o hilo.
    - Solo asigna "Prorroga Rechazada" si hay evidencia explícita de rechazo, negación o denegación en el texto o hilo.
-   - Si solo dice "para una prórroga" o solicita prórroga sin resolución explícita, devuelve "" en "requerimiento" y confidence < 0.65.
+   - Si solo dice "para una prórroga" o solicita prórroga sin resolución explícita, devuelve "" en "requerimiento", needsManualReview=true y confidence < 0.65.
 
 DICCIONARIO SEMÁNTICO Y DESAMBIGUACIÓN:
 ${dictionaryText}
 
 Nombre del grupo: "${chatTitle}"
+Adjunto visual (foto/QR/captura): ${hasImageAttachment ? (typeof hasImageAttachment === "string" ? hasImageAttachment : "Sí") : "No"}
 
 Texto seleccionado por el asesor:
 """
@@ -641,8 +646,19 @@ ${combinedContext}
                 enum: ["", ...VALID_REQUERIMIENTOS],
               },
               confidence: { type: "NUMBER" },
+              evidenceSpan: { type: "STRING" },
+              needsManualReview: { type: "BOOLEAN" },
+              reason: { type: "STRING" },
             },
-            required: ["cedula", "pais", "requerimiento", "confidence"],
+            required: [
+              "cedula",
+              "pais",
+              "requerimiento",
+              "confidence",
+              "evidenceSpan",
+              "needsManualReview",
+              "reason",
+            ],
           },
         },
       }),
@@ -665,20 +681,23 @@ ${combinedContext}
       ? Math.max(0, Math.min(1, parsed.confidence))
       : 0;
   let requerimiento = matchValidRequerimiento(parsed.requerimiento);
+  const evidenceSpan =
+    typeof parsed.evidenceSpan === "string" ? parsed.evidenceSpan.trim() : "";
+  const reason = typeof parsed.reason === "string" ? parsed.reason.trim() : "";
   const prorrogaSinResolucion =
     /\bprorroga\b/.test(normalizeMatchText(fullCaseText)) &&
     !hasProrrogaResolution(fullCaseText);
-  let needsManualReview = false;
+  let needsManualReview = Boolean(parsed.needsManualReview);
   if (
+    !requerimiento ||
     confidence < 0.65 ||
     prorrogaSinResolucion ||
     ((requerimiento === "Prorroga Otorgada" ||
       requerimiento === "Prorroga Rechazada") &&
-      !hasProrrogaResolution(fullCaseText))
+      !hasProrrogaResolution(fullCaseText)) ||
+    needsManualReview
   ) {
     requerimiento = "";
-    needsManualReview = true;
-  } else if (!requerimiento) {
     needsManualReview = true;
   }
 
@@ -689,7 +708,9 @@ ${combinedContext}
       : "",
     requerimiento,
     confidence,
+    evidenceSpan,
     needsManualReview,
+    reason,
     source: "ai",
   };
 }
@@ -701,6 +722,7 @@ async function classifyWithAI({
   contextText = "",
   quotedText = "",
   recentMessages = [],
+  hasImageAttachment = false,
 }) {
   const cleanPayload = {
     chatTitle: String(chatTitle ?? "").trim(),
@@ -709,8 +731,14 @@ async function classifyWithAI({
     contextText: String(contextText ?? "").trim(),
     quotedText: String(quotedText ?? "").trim(),
     recentMessages: Array.isArray(recentMessages)
-      ? recentMessages.map((m) => String(m ?? "").trim()).filter(Boolean)
+      ? recentMessages.map((m) => String(m ?? "").trim()).filter(Boolean).slice(-4)
       : [],
+    hasImageAttachment:
+      typeof hasImageAttachment === "boolean"
+        ? hasImageAttachment
+        : typeof hasImageAttachment === "string"
+          ? hasImageAttachment.trim()
+          : Boolean(hasImageAttachment),
   };
 
   let backendErr = null;
@@ -730,6 +758,7 @@ async function classifyWithAI({
       cleanPayload.contextText,
       cleanPayload.quotedText,
       cleanPayload.recentMessages,
+      cleanPayload.hasImageAttachment,
     );
   }
 
@@ -824,6 +853,7 @@ async function captureFromWhatsapp() {
   if (els.imei) els.imei.value = imeiMatch;
 
   let backendFailInfo = "";
+  const hasImageAttachment = Boolean(res.hasImageAttachment);
   try {
     setStatus("Clasificando caso con IA...");
     const aiResult = await classifyWithAI({
@@ -832,7 +862,8 @@ async function captureFromWhatsapp() {
       primaryText: primary,
       contextText: context,
       quotedText,
-      recentMessages,
+      recentMessages: recentMessages.slice(-4),
+      hasImageAttachment,
     });
 
     const finalCedula =
@@ -845,7 +876,8 @@ async function captureFromWhatsapp() {
     const finalPais = aiResult.pais || detectPais(res.chatTitle, fullContext);
     if (finalPais && els.pais) els.pais.value = finalPais;
 
-    const finalReq = matchValidRequerimiento(aiResult.requerimiento);
+    const matchedReq = matchValidRequerimiento(aiResult.requerimiento);
+    const finalReq = aiResult.needsManualReview ? "" : matchedReq;
     if (els.requerimiento) {
       els.requerimiento.value = finalReq;
     }
@@ -853,18 +885,21 @@ async function captureFromWhatsapp() {
     const imeiNote = localExtracted.imei
       ? ` | IMEI: ${localExtracted.imei}`
       : "";
+    const evidenceNote = aiResult.evidenceSpan
+      ? ` | Evidencia: "${aiResult.evidenceSpan}"`
+      : "";
     const prorrogaPendiente =
       !finalReq && /\bprorroga\b/.test(normalizeMatchText(fullContext));
     if (prorrogaPendiente) {
       setStatus(
-        "Revisión manual: prórroga sin resolución (elige Otorgada o Rechazada).",
+        `IA: Revisión manual — prórroga sin resolución (elige Otorgada o Rechazada)${evidenceNote}.`,
       );
     } else if (aiResult.needsManualReview || !finalReq) {
       setStatus(
-        `Revisión manual (${res.chatTitle || "chat"})${imeiNote}: selecciona el requerimiento.`,
+        `IA: Revisión manual (${res.chatTitle || "chat"})${imeiNote}${evidenceNote}.`,
       );
     } else {
-      setStatus(`IA (${res.chatTitle || "chat"})${imeiNote}.`);
+      setStatus(`IA (${res.chatTitle || "chat"})${imeiNote}${evidenceNote}.`);
     }
     return true;
   } catch (aiErr) {
@@ -899,17 +934,22 @@ async function captureFromWhatsapp() {
   const imeiNote = localExtracted.imei ? ` | IMEI: ${localExtracted.imei}` : "";
   const prorrogaPendiente =
     !req && /\bprorroga\b/.test(normalizeMatchText(fullContext));
+  const fallbackEvidence =
+    selectedText || quotedText || primary || "";
+  const fallbackEvidenceNote = fallbackEvidence
+    ? ` | Evidencia: "${fallbackEvidence.slice(0, 80)}"`
+    : "";
   if (prorrogaPendiente) {
     setStatus(
-      `Revisión manual (Fallback, ${backendFailInfo}): prórroga sin resolución.`,
+      `Fallback (${backendFailInfo}): Revisión manual — prórroga sin resolución${fallbackEvidenceNote}.`,
     );
   } else if (!req) {
     setStatus(
-      `Revisión manual (Fallback, ${backendFailInfo}) desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`,
+      `Fallback (${backendFailInfo}): Revisión manual desde ${origen} (${res.chatTitle || "chat"})${imeiNote}${fallbackEvidenceNote}.`,
     );
   } else {
     setStatus(
-      `Fallback (${backendFailInfo}) desde ${origen} (${res.chatTitle || "chat"})${imeiNote}.`,
+      `Fallback (${backendFailInfo}) desde ${origen} (${res.chatTitle || "chat"})${imeiNote}${fallbackEvidenceNote}.`,
     );
   }
   return true;
