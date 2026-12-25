@@ -469,22 +469,21 @@ export const RICH_REQUIREMENT_TAXONOMY = {
   },
   "Prorroga Otorgada": {
     label: "Prorroga Otorgada",
-    definition: "Prórroga de pago explícitamente aprobada, otorgada o concedida al cliente.",
-    positiveSignals: ["prórroga otorgada", "prórroga aprobada", "se otorga prórroga", "prórroga autorizada", "prórroga concedida"],
-    aliases: ["prórroga aceptada"],
-    negativeSignals: ["prórroga rechazada", "no procede", "solicitud sin respuesta"],
-    requiresExplicitResolution: true,
-    requiredEvidence: "Confirmación explícita de que la prórroga fue otorgada/aprobada.",
+    definition: "Prórroga de pago solicitada, aprobada, otorgada o concedida al cliente (categoría por defecto cuando se menciona prórroga sin rechazo).",
+    positiveSignals: ["prórroga", "prórroga otorgada", "prórroga aprobada", "se otorga prórroga", "prórroga autorizada", "prórroga concedida"],
+    aliases: ["prórroga aceptada", "solicitud de prórroga"],
+    negativeSignals: ["prórroga rechazada", "prórroga negada", "prórroga denegada", "no procede", "no aprobada"],
+    requiresExplicitResolution: false,
     precedence: 95,
   },
   "Prorroga Rechazada": {
     label: "Prorroga Rechazada",
-    definition: "Prórroga de pago explícitamente rechazada, negada o denegada.",
-    positiveSignals: ["prórroga rechazada", "prórroga negada", "no procede prórroga", "prórroga denegada"],
+    definition: "Prórroga de pago explícitamente rechazada, negada, denegada, no aprobada o que no procede.",
+    positiveSignals: ["prórroga rechazada", "prórroga negada", "no procede prórroga", "prórroga denegada", "prórroga no aprobada"],
     aliases: ["prórroga no aprobada"],
-    negativeSignals: ["prórroga otorgada", "aprobada", "solicitud sin respuesta"],
+    negativeSignals: ["prórroga otorgada", "aprobada"],
     requiresExplicitResolution: true,
-    requiredEvidence: "Confirmación explícita de que la prórroga fue rechazada/negada.",
+    requiredEvidence: "Confirmación explícita de que la prórroga fue rechazada/negada/denegada/no procede/no aprobada.",
     precedence: 95,
   },
   Devoluciones: {
@@ -773,8 +772,9 @@ export const REQUIREMENT_CONTEXT = {
       "se aprueba prórroga",
       "prórroga autorizada",
       "prórroga concedida",
+      "prórroga",
     ],
-    exclusions: "EXIGIR confirmación explícita de aprobación/otorgamiento. Si solo es solicitud sin resolución, devolver ''.",
+    exclusions: "Clasificar por defecto si menciona prórroga sin rechazo explícito. NO usar si fue rechazada, negada, denegada, no procede o no aprobada.",
   },
   "Prorroga Rechazada": {
     synonyms: [
@@ -784,7 +784,7 @@ export const REQUIREMENT_CONTEXT = {
       "no procede prórroga",
       "prórroga no aprobada",
     ],
-    exclusions: "EXIGIR confirmación explícita de rechazo/negación. Si solo es solicitud sin resolución, devolver ''.",
+    exclusions: "Usar cuando haya rechazo, negación, denegación, 'no procede' o 'no aprobada' para una prórroga.",
   },
   Devoluciones: {
     synonyms: [
@@ -867,15 +867,11 @@ export function matchValidRequerimiento(rawValue) {
   return NORMALIZED_REQUERIMIENTO_MAP.get(norm) || "";
 }
 
-function hasProrrogaResolution(text) {
+function isProrrogaRejected(text) {
   const norm = normalizeMatchText(text);
-  if (!/\bprorroga\b/.test(norm)) return true;
-  const approved = /(?:\botorg|\baprob|\baprueb|\bautoriz|\bconced)/.test(norm);
-  const rejected =
-    /(?:\brechaz|\bnegad|\bdenegad|\bno\s+procede|\bno\s+(?:se\s+|fue\s+)?(?:otorg|aprob|aprueb|autoriz|conced))/.test(
-      norm,
-    );
-  return approved || rejected;
+  return /(?:\brechaz|\bnegad|\bdenegad|\bno\s+procede|\bno\s+aprobad|\bno\s+(?:se\s+|fue\s+)?(?:otorg|aprob|aprueb|autoriz|conced))/.test(
+    norm,
+  );
 }
 
 /**
@@ -926,12 +922,11 @@ REGLAS ESTRICTAS:
 ${JSON.stringify(["", ...VALID_REQUERIMIENTOS])}
 4. "confidence": Número entre 0 y 1 indicando tu confianza en "requerimiento" (si no hay evidencia clara, usa < 0.65).
 5. "evidenceSpan": Cita textual breve (máximo 140 caracteres) del mensaje que justifica el requerimiento elegido, o "" si no hay evidencia.
-6. "needsManualReview": true si hay ambigüedad, falta evidencia suficiente, confidence < 0.65, o es una prórroga sin resolución explícita; false en caso contrario.
+6. "needsManualReview": true si hay ambigüedad, falta evidencia suficiente o confidence < 0.65; false en caso contrario.
 7. "reason": Explicación breve (1 frase) de por qué se eligió ese requerimiento o por qué requiere revisión manual.
-8. REGLA ESTRICTA PARA PRÓRROGAS:
-   - Solo asigna "Prorroga Otorgada" si hay confirmación explícita de otorgada/aprobada/autorizada/concedida.
-   - Solo asigna "Prorroga Rechazada" si hay confirmación explícita de rechazada/negada/denegada/no procede.
-   - Si solo dice "para una prórroga" o solicitud sin resolución, devuelve "" en "requerimiento", needsManualReview=true y confidence < 0.65.
+8. REGLA PARA PRÓRROGAS:
+   - Si el caso menciona "prórroga" / "prorroga" y hay rechazo o negación explícita (rechazada, negada, denegada, no procede, no aprobada), clasifica como "Prorroga Rechazada" con needsManualReview=false.
+   - Si menciona "prórroga" / "prorroga" y NO hay rechazo explícito, clasifica por defecto como "Prorroga Otorgada" con needsManualReview=false.
 
 DICCIONARIO SEMÁNTICO Y DESAMBIGUACIÓN:
 ${dictionaryText}
@@ -1005,21 +1000,15 @@ ${combinedContext}
     typeof parsed.evidenceSpan === "string" ? parsed.evidenceSpan.trim() : "";
   const reason = typeof parsed.reason === "string" ? parsed.reason.trim() : "";
 
-  const isProrrogaCategory =
-    requerimiento === "Prorroga Otorgada" ||
-    requerimiento === "Prorroga Rechazada";
-  const prorrogaSinResolucion =
-    /\bprorroga\b/.test(normalizeMatchText(fullCaseText)) &&
-    !hasProrrogaResolution(fullCaseText);
+  const mentionsProrroga = /\bprorroga\b/.test(normalizeMatchText(fullCaseText));
 
   let needsManualReview = Boolean(parsed.needsManualReview);
-  if (
-    !requerimiento ||
-    confidence < 0.65 ||
-    prorrogaSinResolucion ||
-    (isProrrogaCategory && !hasProrrogaResolution(fullCaseText)) ||
-    needsManualReview
-  ) {
+  if (mentionsProrroga) {
+    requerimiento = isProrrogaRejected(fullCaseText)
+      ? "Prorroga Rechazada"
+      : "Prorroga Otorgada";
+    needsManualReview = false;
+  } else if (!requerimiento || confidence < 0.65 || needsManualReview) {
     requerimiento = "";
     needsManualReview = true;
   }

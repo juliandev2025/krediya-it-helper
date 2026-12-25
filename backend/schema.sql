@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS b2b_users (
   form_label TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('Administrador', 'Asesor')),
   active BOOLEAN NOT NULL DEFAULT TRUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT b2b_users_email_check CHECK ((email ~~ '%@krediya.com.co'::text) OR (email ~~ '%@stilakrediya.mx'::text))
 );
 
 INSERT INTO b2b_users (email, full_name, form_label, role, active)
@@ -16,7 +17,8 @@ VALUES
   ('edgar.mahecha@krediya.com.co', 'Edgar Mahecha', 'Edgar Mahecha', 'Asesor', TRUE),
   ('silvana.salhab@krediya.com.co', 'Silvana Salhab', 'Silvana Salhab', 'Asesor', TRUE),
   ('sharon.bethel@krediya.com.co', 'Sharon Bethel', 'Sharon Bethel', 'Asesor', TRUE),
-  ('juan.morales@krediya.com.co', 'Juan David Morales', 'Juan David Morales', 'Asesor', TRUE)
+  ('juan.morales@krediya.com.co', 'Juan David Morales', 'Juan David Morales', 'Asesor', TRUE),
+  ('maria.luengas@stilakrediya.mx', 'Alexandra Luengas', 'Alexandra Luengas', 'Asesor', TRUE)
 ON CONFLICT (email) DO UPDATE
 SET full_name = EXCLUDED.full_name,
     form_label = EXCLUDED.form_label,

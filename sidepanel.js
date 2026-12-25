@@ -51,8 +51,15 @@ const els = {
 };
 
 const COUNTER_STORAGE_KEY = "krediya_case_counter";
+let currentUserEmail = "";
 let lastIncrementSignature = "";
 let lastIncrementAt = 0;
+
+function getCounterStorageKey() {
+  return currentUserEmail
+    ? `${COUNTER_STORAGE_KEY}_${currentUserEmail}`
+    : COUNTER_STORAGE_KEY;
+}
 
 const VALID_REQUERIMIENTOS = [
   "Desbloqueo",
@@ -216,12 +223,12 @@ const REQUIREMENT_CONTEXT = {
     exclusions: "NO usar si es laptop/PC ni si pide liberar/quitar enrolamiento.",
   },
   "Prorroga Otorgada": {
-    synonyms: ["prórroga otorgada", "prórroga aprobada", "prórroga autorizada", "prórroga concedida"],
-    exclusions: "Exigir confirmación explícita; si solo solicita prórroga, devolver ''.",
+    synonyms: ["prórroga otorgada", "prórroga aprobada", "prórroga autorizada", "prórroga concedida", "prórroga"],
+    exclusions: "Clasificar por defecto si menciona prórroga sin rechazo explícito. NO usar si fue rechazada/negada/denegada/no procede.",
   },
   "Prorroga Rechazada": {
-    synonyms: ["prórroga rechazada", "prórroga negada", "prórroga denegada", "no procede prórroga"],
-    exclusions: "Exigir confirmación explícita; si solo solicita prórroga, devolver ''.",
+    synonyms: ["prórroga rechazada", "prórroga negada", "prórroga denegada", "no procede prórroga", "prórroga no aprobada"],
+    exclusions: "Usar cuando haya rechazo, negación, denegación, 'no procede' o 'no aprobada' para una prórroga.",
   },
   Devoluciones: {
     synonyms: ["devolución", "devoluciones", "retracto", "reversar venta"],
@@ -268,15 +275,11 @@ function matchValidRequerimiento(rawValue) {
   return NORMALIZED_REQUERIMIENTO_MAP.get(norm) || "";
 }
 
-function hasProrrogaResolution(text) {
+function isProrrogaRejected(text) {
   const norm = normalizeMatchText(text);
-  if (!/\bprorroga\b/.test(norm)) return true;
-  const approved = /(?:\botorg|\baprob|\baprueb|\bautoriz|\bconced)/.test(norm);
-  const rejected =
-    /(?:\brechaz|\bnegad|\bdenegad|\bno\s+procede|\bno\s+(?:se\s+|fue\s+)?(?:otorg|aprob|aprueb|autoriz|conced))/.test(
-      norm,
-    );
-  return approved || rejected;
+  return /(?:\brechaz|\bnegad|\bdenegad|\bno\s+procede|\bno\s+aprobad|\bno\s+(?:se\s+|fue\s+)?(?:otorg|aprob|aprueb|autoriz|conced))/.test(
+    norm,
+  );
 }
 
 function getLocalDateKey() {
@@ -294,8 +297,9 @@ function renderCounter(counter) {
 
 async function getNormalizedCounter() {
   const todayKey = getLocalDateKey();
-  const stored = await chrome.storage.local.get(COUNTER_STORAGE_KEY);
-  const raw = stored[COUNTER_STORAGE_KEY] || {};
+  const storageKey = getCounterStorageKey();
+  const stored = await chrome.storage.local.get(storageKey);
+  const raw = stored[storageKey] || {};
 
   const total = Number.isFinite(raw.total) ? raw.total : 0;
   const today =
@@ -303,7 +307,7 @@ async function getNormalizedCounter() {
 
   const normalized = { date: todayKey, today, total };
   if (raw.date !== todayKey || raw.today !== today || raw.total !== total) {
-    await chrome.storage.local.set({ [COUNTER_STORAGE_KEY]: normalized });
+    await chrome.storage.local.set({ [storageKey]: normalized });
   }
   return normalized;
 }
@@ -328,7 +332,7 @@ async function incrementCounter(payload) {
     total: current.total + 1,
   };
 
-  await chrome.storage.local.set({ [COUNTER_STORAGE_KEY]: updated });
+  await chrome.storage.local.set({ [getCounterStorageKey()]: updated });
   lastIncrementSignature = signature;
   lastIncrementAt = now;
   renderCounter(updated);
@@ -383,14 +387,14 @@ els.apiKey?.addEventListener("change", () => {
 els.btnResetHoy?.addEventListener("click", async () => {
   const current = await getNormalizedCounter();
   const updated = { date: getLocalDateKey(), today: 0, total: current.total };
-  await chrome.storage.local.set({ [COUNTER_STORAGE_KEY]: updated });
+  await chrome.storage.local.set({ [getCounterStorageKey()]: updated });
   renderCounter(updated);
   setStatus("Contador de hoy reiniciado.");
 });
 
 els.btnResetTotal?.addEventListener("click", async () => {
   const updated = { date: getLocalDateKey(), today: 0, total: 0 };
-  await chrome.storage.local.set({ [COUNTER_STORAGE_KEY]: updated });
+  await chrome.storage.local.set({ [getCounterStorageKey()]: updated });
   renderCounter(updated);
   setStatus("Contadores reiniciados a 0.");
 });
@@ -457,24 +461,10 @@ function detectRequerimiento(text) {
 
   if (/devoluci|retracto|reversar venta/.test(t)) return "Devoluciones";
 
-  // Reglas explícitas de prórroga; menciones genéricas ("para una prórroga")
-  // quedan en "" para evitar inflar métricas falsas en la lista cerrada.
-  if (
-    /\bprorroga\b/.test(t) &&
-    /(?:\brechaz|\bnegad|\bdenegad|\bno\s+procede|\bno\s+(?:se\s+|fue\s+)?(?:otorg|aprob|aprueb|autoriz|conced))/.test(
-      t,
-    )
-  ) {
-    return "Prorroga Rechazada";
-  }
-  if (
-    /\bprorroga\b/.test(t) &&
-    /(?:\botorg|\baprob|\baprueb|\bautoriz|\bconced)/.test(t)
-  ) {
-    return "Prorroga Otorgada";
-  }
+  // Regla de negocio de prórrogas: rechazo explícito -> Prorroga Rechazada;
+  // en caso contrario (solicitud o aprobación) -> Prorroga Otorgada por defecto.
   if (/\bprorroga\b/.test(t)) {
-    return "";
+    return isProrrogaRejected(t) ? "Prorroga Rechazada" : "Prorroga Otorgada";
   }
 
   if (
@@ -584,12 +574,11 @@ REGLAS ESTRICTAS:
 ${JSON.stringify(["", ...VALID_REQUERIMIENTOS])}
 4. "confidence": Número entre 0 y 1 indicando tu confianza en "requerimiento" (si no hay evidencia clara, usa < 0.65).
 5. "evidenceSpan": Cita textual breve (máximo 140 caracteres) del mensaje que justifica el requerimiento elegido, o "" si no hay evidencia.
-6. "needsManualReview": true si hay ambigüedad, falta evidencia suficiente, confidence < 0.65, o es una prórroga sin resolución explícita; false en caso contrario.
+6. "needsManualReview": true si hay ambigüedad, falta evidencia suficiente o confidence < 0.65; false en caso contrario.
 7. "reason": Explicación breve (1 frase) de por qué se eligió ese requerimiento o por qué requiere revisión manual.
-8. REGLA ESTRICTA PARA PRÓRROGAS:
-   - Solo asigna "Prorroga Otorgada" si hay evidencia explícita de aprobación, otorgamiento, autorización o concesión en el texto o hilo.
-   - Solo asigna "Prorroga Rechazada" si hay evidencia explícita de rechazo, negación o denegación en el texto o hilo.
-   - Si solo dice "para una prórroga" o solicita prórroga sin resolución explícita, devuelve "" en "requerimiento", needsManualReview=true y confidence < 0.65.
+8. REGLA PARA PRÓRROGAS:
+   - Si el caso menciona "prórroga" / "prorroga" y hay rechazo o negación explícita (rechazada, negada, denegada, no procede, no aprobada), clasifica como "Prorroga Rechazada" con needsManualReview=false.
+   - Si menciona "prórroga" / "prorroga" y NO hay rechazo explícito, clasifica por defecto como "Prorroga Otorgada" con needsManualReview=false.
 
 DICCIONARIO SEMÁNTICO Y DESAMBIGUACIÓN:
 ${dictionaryText}
@@ -684,19 +673,14 @@ ${combinedContext}
   const evidenceSpan =
     typeof parsed.evidenceSpan === "string" ? parsed.evidenceSpan.trim() : "";
   const reason = typeof parsed.reason === "string" ? parsed.reason.trim() : "";
-  const prorrogaSinResolucion =
-    /\bprorroga\b/.test(normalizeMatchText(fullCaseText)) &&
-    !hasProrrogaResolution(fullCaseText);
+  const mentionsProrroga = /\bprorroga\b/.test(normalizeMatchText(fullCaseText));
   let needsManualReview = Boolean(parsed.needsManualReview);
-  if (
-    !requerimiento ||
-    confidence < 0.65 ||
-    prorrogaSinResolucion ||
-    ((requerimiento === "Prorroga Otorgada" ||
-      requerimiento === "Prorroga Rechazada") &&
-      !hasProrrogaResolution(fullCaseText)) ||
-    needsManualReview
-  ) {
+  if (mentionsProrroga) {
+    requerimiento = isProrrogaRejected(fullCaseText)
+      ? "Prorroga Rechazada"
+      : "Prorroga Otorgada";
+    needsManualReview = false;
+  } else if (!requerimiento || confidence < 0.65 || needsManualReview) {
     requerimiento = "";
     needsManualReview = true;
   }
@@ -888,13 +872,7 @@ async function captureFromWhatsapp() {
     const evidenceNote = aiResult.evidenceSpan
       ? ` | Evidencia: "${aiResult.evidenceSpan}"`
       : "";
-    const prorrogaPendiente =
-      !finalReq && /\bprorroga\b/.test(normalizeMatchText(fullContext));
-    if (prorrogaPendiente) {
-      setStatus(
-        `IA: Revisión manual — prórroga sin resolución (elige Otorgada o Rechazada)${evidenceNote}.`,
-      );
-    } else if (aiResult.needsManualReview || !finalReq) {
+    if (aiResult.needsManualReview || !finalReq) {
       setStatus(
         `IA: Revisión manual (${res.chatTitle || "chat"})${imeiNote}${evidenceNote}.`,
       );
@@ -932,18 +910,12 @@ async function captureFromWhatsapp() {
       ? "hilo del caso"
       : "últimos mensajes";
   const imeiNote = localExtracted.imei ? ` | IMEI: ${localExtracted.imei}` : "";
-  const prorrogaPendiente =
-    !req && /\bprorroga\b/.test(normalizeMatchText(fullContext));
   const fallbackEvidence =
     selectedText || quotedText || primary || "";
   const fallbackEvidenceNote = fallbackEvidence
     ? ` | Evidencia: "${fallbackEvidence.slice(0, 80)}"`
     : "";
-  if (prorrogaPendiente) {
-    setStatus(
-      `Fallback (${backendFailInfo}): Revisión manual — prórroga sin resolución${fallbackEvidenceNote}.`,
-    );
-  } else if (!req) {
+  if (!req) {
     setStatus(
       `Fallback (${backendFailInfo}): Revisión manual desde ${origen} (${res.chatTitle || "chat"})${imeiNote}${fallbackEvidenceNote}.`,
     );
@@ -1229,6 +1201,8 @@ function showAuthError(message) {
 
 function renderAuthState(user) {
   const isLoggedIn = Boolean(user && user.email);
+  currentUserEmail = isLoggedIn ? user.email.toLowerCase().trim() : "";
+  getNormalizedCounter().then(renderCounter).catch(() => {});
   if (els.authGate) els.authGate.hidden = isLoggedIn;
   if (els.appContent) els.appContent.hidden = !isLoggedIn;
   if (els.userMeta) els.userMeta.hidden = !isLoggedIn;
@@ -1283,11 +1257,23 @@ els.btnLogout?.addEventListener("click", async () => {
 initAuthSession();
 
 // --- Conexión con backend vía background.js ---
-function sendBackendMessage(type, payload) {
+function sendBackendMessage(type, payload, attempt = 0) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage({ type, payload }, (res) => {
       if (chrome.runtime.lastError) {
-        return reject(new Error(chrome.runtime.lastError.message));
+        const errMsg = chrome.runtime.lastError.message || "";
+        const isTransientSwError =
+          errMsg.includes("Receiving end does not exist") ||
+          errMsg.includes("Could not establish connection");
+        if (isTransientSwError && attempt < 1) {
+          setTimeout(() => {
+            sendBackendMessage(type, payload, attempt + 1)
+              .then(resolve)
+              .catch(reject);
+          }, 250);
+          return;
+        }
+        return reject(new Error(errMsg));
       }
       if (!res?.ok) {
         const err = new Error(res?.error || "Error en comunicación con backend");

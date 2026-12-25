@@ -12,9 +12,14 @@ import {
 } from "./visionPipeline.js";
 
 const PORT = Number(process.env.PORT || 3000);
-const ALLOWED_DOMAIN = (process.env.ALLOWED_DOMAIN || "krediya.com.co")
-  .toLowerCase()
-  .trim();
+const ALLOWED_DOMAINS = (
+  process.env.ALLOWED_DOMAINS ||
+  process.env.ALLOWED_DOMAIN ||
+  "krediya.com.co,stilakrediya.mx"
+)
+  .split(",")
+  .map((domain) => domain.toLowerCase().trim())
+  .filter(Boolean);
 const STORAGE_BUCKET =
   process.env.SUPABASE_STORAGE_BUCKET || "b2b-reference-images";
 
@@ -153,11 +158,12 @@ async function authenticateWorkspace(req, res, next) {
 
     if (
       userInfo.email_verified !== true ||
-      hd !== ALLOWED_DOMAIN ||
-      !email.endsWith(`@${ALLOWED_DOMAIN}`)
+      !ALLOWED_DOMAINS.includes(hd) ||
+      !ALLOWED_DOMAINS.some((domain) => email.endsWith(`@${domain}`))
     ) {
+      const allowedText = ALLOWED_DOMAINS.map((d) => `@${d}`).join(" o ");
       return res.status(403).json({
-        error: `Acceso restringido a cuentas verificadas @${ALLOWED_DOMAIN}`,
+        error: `Acceso restringido a cuentas verificadas ${allowedText}`,
       });
     }
 

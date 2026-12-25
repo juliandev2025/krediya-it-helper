@@ -3,7 +3,7 @@ const FORM_BASE_URL =
 const FORM_TAB_KEY = "krediya_form_tab_id";
 const FIXED_AGENT = "Julian Quinche";
 const API_BASE_URL = "https://krediya-it-helper.vercel.app";
-const ALLOWED_DOMAIN = "krediya.com.co";
+const ALLOWED_DOMAINS = ["krediya.com.co", "stilakrediya.mx"];
 const SESSION_STORAGE_KEY = "krediya_session";
 
 const B2B_AUTHORIZED_USERS = {
@@ -30,6 +30,10 @@ const B2B_AUTHORIZED_USERS = {
   "juandavid.morales@krediya.com.co": {
     role: "Asesor",
     formLabel: "Juan David Morales",
+  },
+  "maria.luengas@stilakrediya.mx": {
+    role: "Asesor",
+    formLabel: "Alexandra Luengas",
   },
 };
 
@@ -166,15 +170,17 @@ async function loginWithGoogleWorkspace() {
 
   const info = await resp.json();
   const email = (info.email || "").toLowerCase().trim();
+  const hd = (info.hd || "").toLowerCase().trim();
   const domainOk =
     info.email_verified === true &&
-    info.hd === ALLOWED_DOMAIN &&
-    email.endsWith(`@${ALLOWED_DOMAIN}`);
+    ALLOWED_DOMAINS.includes(hd) &&
+    ALLOWED_DOMAINS.some((domain) => email.endsWith(`@${domain}`));
 
   if (!domainOk) {
     await revokeAndRemoveToken(token);
+    const allowedText = ALLOWED_DOMAINS.map((d) => `@${d}`).join(" o ");
     throw new Error(
-      `Acceso restringido a cuentas corporativas @${ALLOWED_DOMAIN}. Inicia sesión en Chrome con tu perfil corporativo.`,
+      `Acceso restringido a cuentas corporativas ${allowedText}. Inicia sesión en Chrome con tu perfil corporativo.`,
     );
   }
 
@@ -230,12 +236,15 @@ async function fetchBackendWithAuth(path, options = {}, timeoutMs = 15000) {
 
   let resp = await doFetch(token);
   if (resp.status === 401 && token) {
-    await chrome.identity.removeCachedAuthToken({ token });
+    await chrome.identity.removeCachedAuthToken({ token }).catch(() => {});
     token = await getAuthToken(false);
     if (!token) {
       throw new Error("Sesión expirada. Inicia sesión nuevamente con Google.");
     }
     resp = await doFetch(token);
+    if (resp.status === 401 && token) {
+      await chrome.identity.removeCachedAuthToken({ token }).catch(() => {});
+    }
   }
 
   const data = await resp.json().catch(() => ({}));
@@ -360,4 +369,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
+
+  sendResponse({
+    ok: false,
+    error: `Mensaje no soportado: ${msg?.type || "desconocido"}`,
+  });
+  return false;
 });

@@ -145,10 +145,17 @@ window.extractKrediyaWhatsappContext =
         selectedText: "",
         quotedText: "",
         recentMessages: [],
+        hasImageAttachment: false,
         extracted: { imei: "", cedula: "", requerimientoHint: "" },
         source: "sin_chat_abierto",
       };
     }
+
+    const hasImageAttachment = Boolean(
+      main.querySelector(
+        'img[src^="blob:"], [data-testid="media-url-provider"], canvas',
+      ),
+    );
 
     const allRows = [...main.querySelectorAll('div[role="row"]')];
     const selection = window.getSelection();
@@ -218,6 +225,7 @@ window.extractKrediyaWhatsappContext =
         selectedText,
         quotedText,
         recentMessages,
+        hasImageAttachment,
         extracted,
         source: "seleccion_usuario",
       };
@@ -241,6 +249,7 @@ window.extractKrediyaWhatsappContext =
       selectedText: "",
       quotedText,
       recentMessages: recentBlocks,
+      hasImageAttachment,
       extracted,
       source: "ultimas_burbujas",
     };

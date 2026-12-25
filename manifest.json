@@ -12,7 +12,7 @@
     "identity"
   ],
   "oauth2": {
-    "client_id": "309438201270-btnbvtth3fm2jjjqfcoocfhn6nik7h9e.apps.googleusercontent.com",
+    "client_id": "309438201270-acr0fnovc77c73lajlgd2v5cg2ja5ka0.apps.googleusercontent.com",
     "scopes": ["openid", "email", "profile"]
   },
   "host_permissions": [
