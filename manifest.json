@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KrediYA - Cargador Rápido",
-  "version": "1.0.2",
+  "version": "1.0.4",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2XXIB9NUGtxMqC/7YOIUVAhtG0pZUoM+05TzWROntozZxJVV3MnntZTeKpAFOmq0YbYZCzMk+fr9mhs9djqo/i00AHRc1NruWNUQ2u402V1cIs4Uo47I65JeYpV8+uRkG2gmqBnpzXfeghAggCCgP+EjC7P5KEnd9KmyfsYM3PuvLTKn/EjbFipVjulF1hOg4xzYw4tEZfabZFVOHYZMneDwoEgi9W5PlwIOrkRBL6+m8JaQc8NtM7umfj+QUdjEwmjlzqZfco9NhiWHM8o5hwabr76pyubnfi2DNCz08cx7+4z6L7if1LchIir8/1nNDvZjwrJYNmMwa8qb2hW1rwIDAQAB",
   "description": "Extrae datos de WhatsApp Web y prellena el formulario de productividad en una sola pestaña.",
   "permissions": [
     "sidePanel",
@@ -13,7 +14,11 @@
   ],
   "oauth2": {
     "client_id": "309438201270-acr0fnovc77c73lajlgd2v5cg2ja5ka0.apps.googleusercontent.com",
-    "scopes": ["openid", "email", "profile"]
+    "scopes": [
+      "openid",
+      "email",
+      "profile"
+    ]
   },
   "host_permissions": [
     "<all_urls>",
@@ -31,13 +36,21 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://web.whatsapp.com/*"],
-      "js": ["whatsapp-content.js"],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "whatsapp-content.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://docs.google.com/forms/*"],
-      "js": ["forms-content.js"],
+      "matches": [
+        "https://docs.google.com/forms/*"
+      ],
+      "js": [
+        "forms-content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
